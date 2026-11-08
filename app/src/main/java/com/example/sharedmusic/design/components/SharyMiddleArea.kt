@@ -33,7 +33,7 @@ fun SharyMiddleArea(
             .padding(horizontal = SharyDimens.ScreenOuterMargin)
             .fillMaxWidth(),
         shape = shape,
-        backgroundColor = surfaces.middleFill,
+        fillColor = surfaces.middleFill,
         borderColor = surfaces.middleBorder,
         content = content
     )
