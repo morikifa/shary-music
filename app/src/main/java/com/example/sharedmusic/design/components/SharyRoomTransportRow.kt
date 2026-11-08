@@ -119,15 +119,18 @@ private fun RoomTransportButton(
     val surfaces = SharyThemeTokens.surfaces
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale = rememberSharyInteractiveScale(isSelected = isToggled, isPressed = isPressed)
+    val scaleState = rememberSharyInteractiveScaleState(
+        isSelected = isToggled,
+        isPressed = isPressed
+    )
 
-    val circleColor by animateColorAsState(
+    val circleColorState = animateColorAsState(
         targetValue = when {
             isToggled -> surfaces.navSelectionCircleSelected
             isPressed -> surfaces.navSelectionCirclePressed
             else -> Color.Transparent
         },
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = tween(durationMillis = 120),
         label = "roomTransportCircle"
     )
 
@@ -136,7 +139,7 @@ private fun RoomTransportButton(
             isToggled || isPrimary || isPressed -> surfaces.transportPrimaryIcon
             else -> surfaces.transportSecondaryIcon
         },
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = tween(durationMillis = 120),
         label = "roomTransportTint"
     )
 
@@ -154,7 +157,7 @@ private fun RoomTransportButton(
                 val maxRadius = size.minDimension / 2f
                 val desiredRadius = (targetDiameter.toPx() / 2f).coerceAtMost(maxRadius)
                 drawCircle(
-                    color = circleColor,
+                    color = circleColorState.value,
                     radius = desiredRadius
                 )
             }
@@ -167,8 +170,9 @@ private fun RoomTransportButton(
     ) {
         Box(
             modifier = Modifier.graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
             },
             contentAlignment = Alignment.Center
         ) {
