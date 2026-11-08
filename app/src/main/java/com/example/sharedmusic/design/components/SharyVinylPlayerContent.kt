@@ -1,5 +1,6 @@
 package com.example.sharedmusic.design.components
 
+import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -7,8 +8,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -94,18 +98,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sin
 
-// Экран винилового проигрывателя внутри 2-й серой области (открывается при нажатии на трек в списке):
-// - справа сверху треугольный уголок со стрелкой вниз (возврат к списку);
-// - вращающаяся виниловая пластинка с волнистыми дорожками и малым зигзагообразным участком длиной с центральный круг;
-// - в центре пластинки: обложка трека или серый логотип SHARY с бордовым свечением и тёмным кружком по центру;
-// - название трека с затуханием + сердечко избранного;
-// - интерактивный таймлайн с текущим временем слева и общей длительностью справа;
-// - 5 кнопок: случайный порядок, назад, Play/Pause, вперёд, цикличность песни;
-// - снизу центрированный слайдер мини-пластинок (пролистывание в центр выбирает, нажатие — запускает воспроизведение).
+// Экран винилового проигрывателя внутри 2-й серой области:
+// - острый зигзагообразный участок дорожек на пластинке;
+// - вращение пластинки пальцем для перемотки песни вперёд/назад;
+// - сердечко выровнено правее (над последними цифрами времени трека);
+// - боковые кнопки Shuffle/Repeat слегка опущены дугой;
+// - мини-пластинки снизу плавно огибают дугой опущенный центральный круг "+".
 @Composable
 fun SharyVinylPlayerContent(
     songs: List<Song>,
@@ -132,6 +136,7 @@ fun SharyVinylPlayerContent(
     if (songs.isEmpty()) return
 
     val surfaces = SharyThemeTokens.surfaces
+    val density = LocalDensity.current
     val metadataMap = rememberSongsMetadataMap(songs)
 
     val selectedIndex = remember(songs, selectedSongId, currentSongId) {
@@ -147,6 +152,10 @@ fun SharyVinylPlayerContent(
     val isSelectedSongCurrent = displayedSong.id == currentSongId
     val isSelectedPlaying = isSelectedSongCurrent && isPlaying
     val isFavorite = displayedSong.id in favoriteSongIds
+    val fallbackDurationMs = displayedMeta.durationMs.coerceAtLeast(displayedSong.durationMs)
+
+    // Живое превью позиции в мс во время ручного вращения виниловой пластинки пальцем
+    var vinylScratchPreviewMs by remember(displayedSong.id) { mutableStateOf<Long?>(null) }
 
     val pagerState = rememberPagerState(
         initialPage = selectedIndex,
@@ -157,7 +166,6 @@ fun SharyVinylPlayerContent(
     val latestSelectedId by rememberUpdatedState(displayedSong.id)
     val latestOnSelectOnly by rememberUpdatedState(onSelectSongOnly)
 
-    // Плавная прокрутка слайдера к выбранной песне при переключении кнопками / автопереходе / клике по боковой карточке
     LaunchedEffect(selectedIndex, songs.size) {
         if (selectedIndex in songs.indices && selectedIndex != pagerState.currentPage) {
             programmaticScrollCount += 1
@@ -169,7 +177,6 @@ fun SharyVinylPlayerContent(
         }
     }
 
-    // Если пользователь просто пролистнул мини-пластинку пальцем в центр ряда — она только выбирается, но НЕ начинает играть
     LaunchedEffect(pagerState, songs) {
         snapshotFlow { pagerState.settledPage }.collect { page ->
             if (programmaticScrollCount == 0 && page in songs.indices) {
@@ -181,14 +188,16 @@ fun SharyVinylPlayerContent(
         }
     }
 
+    val archLiftPx = with(density) { SharyDimens.PlayerMiniPlateArchLift.toPx() }
+
     Box(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 18.dp, bottom = 22.dp),
+                .padding(top = 16.dp, bottom = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // 1. Вращающаяся виниловая пластинка в верхней части области
+            // 1. Вращающаяся виниловая пластинка (вращается сама при игре + можно крутить пальцем для перемотки)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -197,9 +206,16 @@ fun SharyVinylPlayerContent(
                 contentAlignment = Alignment.Center
             ) {
                 SharySpinningVinylDisc(
+                    songId = displayedSong.id,
                     coverBitmap = displayedMeta.coverBitmap,
                     songTitle = displayedSong.title,
                     isSpinning = isSelectedPlaying,
+                    isSelectedSongCurrent = isSelectedSongCurrent,
+                    fallbackDurationMs = fallbackDurationMs,
+                    positionMsFlow = positionMsFlow,
+                    durationMsFlow = durationMsFlow,
+                    onScratchPreviewMs = { previewMs -> vinylScratchPreviewMs = previewMs },
+                    onCommitSeekMs = { targetMs -> onSeekSelectedSong(displayedSong, targetMs) },
                     modifier = Modifier
                         .fillMaxHeight()
                         .sizeIn(
@@ -210,13 +226,13 @@ fun SharyVinylPlayerContent(
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // 2. Название выбранного трека с мягким затуханием справа + сердечко избранного
+            // 2. Название трека + сердечко чуть правее (строго на уровне последних цифр длительности, например «04»)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(start = 20.dp, end = 13.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -271,23 +287,24 @@ fun SharyVinylPlayerContent(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
-            // 3. Таймлайн перемотки + слева текущая позиция, справа общая длительность
+            // 3. Таймлайн перемотки + текущая секунда слева и полная длительность справа
             PlayerTimelineSection(
                 positionMsFlow = positionMsFlow,
                 durationMsFlow = durationMsFlow,
+                externalScratchMs = vinylScratchPreviewMs,
                 isSelectedSongCurrent = isSelectedSongCurrent,
-                fallbackDurationMs = displayedMeta.durationMs.coerceAtLeast(displayedSong.durationMs),
+                fallbackDurationMs = fallbackDurationMs,
                 onSeekToMs = { targetMs -> onSeekSelectedSong(displayedSong, targetMs) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
-            // 4. Ряд из 5 кнопок управления: случайное воспроизведение, назад, Play/Pause, вперёд, цикличность песни
+            // 4. Кнопки управления (боковые Shuffle и Repeat опущены дугой ниже центральных кнопок как на фото)
             PlayerTransportControlsRow(
                 isPlaying = isSelectedPlaying,
                 isShuffleEnabled = isShuffleEnabled,
@@ -299,17 +316,17 @@ fun SharyVinylPlayerContent(
                 onRepeatClick = onRepeatClick,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 22.dp)
+                    .padding(horizontal = 20.dp)
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(2.dp))
 
-            // 5. Центрированный слайдер мини-пластинок (первая и последняя песни тоже встают строго по центру!)
+            // 5. Слайдер мини-пластинок, огибающий дугой центральный круг "+" (центральная выше, боковые ниже по краям круга)
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(SharyDimens.PlayerMiniPlateSize + 8.dp),
-                contentAlignment = Alignment.Center
+                    .height(SharyDimens.PlayerMiniPlateSize + SharyDimens.PlayerMiniPlateArchLift + 6.dp),
+                contentAlignment = Alignment.BottomCenter
             ) {
                 val plateSize = SharyDimens.PlayerMiniPlateSize
                 val sidePadding = ((maxWidth - plateSize) / 2).coerceAtLeast(0.dp)
@@ -319,7 +336,7 @@ fun SharyVinylPlayerContent(
                     contentPadding = PaddingValues(horizontal = sidePadding),
                     pageSize = PageSize.Fixed(plateSize),
                     pageSpacing = 14.dp,
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.Bottom,
                     modifier = Modifier.fillMaxSize()
                 ) { page ->
                     val plateSong = songs[page]
@@ -333,7 +350,6 @@ fun SharyVinylPlayerContent(
                         isCentered = isCentered,
                         isPlayingPlate = isCurrentlyPlayingPlate,
                         onClick = {
-                            // При нажатии на мини-пластинку она центрируется и сразу воспроизводится
                             if (pagerState.currentPage != page || abs(pagerState.currentPageOffsetFraction) > 0.01f) {
                                 coroutineScope.launch {
                                     programmaticScrollCount += 1
@@ -352,17 +368,20 @@ fun SharyVinylPlayerContent(
                                 val dist = abs(
                                     (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
                                 ).coerceIn(0f, 1f)
-                                val scale = 1.0f - 0.12f * dist
+                                // Плавная дуга огибания круга "+": в центре пластинка поднимается над "+", а по бокам опускается вокруг него
+                                val archFactor = cos(dist * (PI / 2.0)).toFloat()
+                                translationY = -archLiftPx * archFactor
+                                val scale = 1.0f - 0.11f * dist
                                 scaleX = scale
                                 scaleY = scale
-                                alpha = 1.0f - 0.24f * dist
+                                alpha = 1.0f - 0.20f * dist
                             }
                     )
                 }
             }
         }
 
-        // Правый верхний уголок со стрелкой вниз (вплотную к острому углу средней панели)
+        // Правый верхний уголок со стрелкой вниз
         PlayerTopRightCornerButton(
             onClick = onCollapseToList,
             modifier = Modifier.align(Alignment.TopEnd)
@@ -370,7 +389,6 @@ fun SharyVinylPlayerContent(
     }
 }
 
-// Форма треугольного уголка в правом верхнем углу средней области
 private object TopRightCornerTriangleShape : Shape {
     override fun createOutline(
         size: Size,
@@ -448,22 +466,36 @@ private fun PlayerTopRightCornerButton(
     }
 }
 
-// Вращающаяся виниловая пластинка:
-// - вращение через graphicsLayer { rotationZ } (0 рекомпозиций и 0 перестроений Path на кадре);
-// - концентрические волнистые линии с небольшим участком зигзагов по длине равным кругу в центре пластинки;
-// - в центре обложка трека или серый логотип приложения с бордовым свечением + маленький тёмный круг в центре.
+// Вращающаяся виниловая пластинка с острым участком зигзагов и ручным вращением пальцем для перемотки трека
 @Composable
 private fun SharySpinningVinylDisc(
+    songId: String,
     coverBitmap: androidx.compose.ui.graphics.ImageBitmap?,
     songTitle: String,
     isSpinning: Boolean,
+    isSelectedSongCurrent: Boolean,
+    fallbackDurationMs: Long,
+    positionMsFlow: StateFlow<Long>,
+    durationMsFlow: StateFlow<Long>,
+    onScratchPreviewMs: (Long?) -> Unit,
+    onCommitSeekMs: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val surfaces = SharyThemeTokens.surfaces
-    val rotationDeg = remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val minDeadZonePx = with(density) { 10.dp.toPx() }
 
-    LaunchedEffect(isSpinning) {
-        if (!isSpinning) return@LaunchedEffect
+    val rotationDeg = remember { mutableFloatStateOf(0f) }
+    var isFingerScratching by remember { mutableStateOf(false) }
+
+    val latestIsCurrent by rememberUpdatedState(isSelectedSongCurrent)
+    val latestFallbackDur by rememberUpdatedState(fallbackDurationMs)
+    val latestOnPreview by rememberUpdatedState(onScratchPreviewMs)
+    val latestOnCommitSeek by rememberUpdatedState(onCommitSeekMs)
+
+    // Автоматическое вращение пластинки (останавливается, когда пользователь крутит пластинку пальцем или на паузе)
+    LaunchedEffect(isSpinning, isFingerScratching) {
+        if (!isSpinning || isFingerScratching) return@LaunchedEffect
         var lastNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->
@@ -483,6 +515,80 @@ private fun SharySpinningVinylDisc(
 
     Box(
         modifier = modifier
+            .pointerInput(songId) {
+                val twoPi = (2.0 * PI).toFloat()
+                val radToDeg = (180.0 / PI).toFloat()
+
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    var prevAngle = atan2(down.position.y - cy, down.position.x - cx)
+
+                    val liveDur = durationMsFlow.value
+                    val totalDurMs = if (latestIsCurrent && liveDur > 0L) {
+                        liveDur
+                    } else {
+                        latestFallbackDur.coerceAtLeast(0L)
+                    }
+                    // Один полный оборот пальцем (360°) перематывает примерно 20 секунд (или ~12% длинного трека)
+                    val msPerFullTurn = if (totalDurMs > 0L) {
+                        (totalDurMs * 0.12f).coerceIn(14_000f, 30_000f)
+                    } else {
+                        20_000f
+                    }
+
+                    var scrubbedMs = if (latestIsCurrent) {
+                        positionMsFlow.value.coerceIn(0L, max(totalDurMs, 0L))
+                    } else {
+                        0L
+                    }
+                    var didRotate = false
+                    var lastLiveSeekUptime = 0L
+
+                    isFingerScratching = true
+                    try {
+                        drag(down.id) { change ->
+                            val dx = change.position.x - cx
+                            val dy = change.position.y - cy
+                            if (hypot(dx, dy) >= minDeadZonePx) {
+                                val curAngle = atan2(dy, dx)
+                                var dRad = curAngle - prevAngle
+                                if (dRad > PI.toFloat()) dRad -= twoPi
+                                if (dRad < -PI.toFloat()) dRad += twoPi
+                                prevAngle = curAngle
+
+                                if (abs(dRad) > 0.001f) {
+                                    didRotate = true
+                                    change.consume()
+
+                                    // Вращаем пластинку ровно за пальцем
+                                    val nextDeg = (rotationDeg.floatValue + dRad * radToDeg) % 360f
+                                    rotationDeg.floatValue = if (nextDeg < 0f) nextDeg + 360f else nextDeg
+
+                                    if (totalDurMs > 0L) {
+                                        val deltaMs = ((dRad / twoPi) * msPerFullTurn).toLong()
+                                        scrubbedMs = (scrubbedMs + deltaMs).coerceIn(0L, totalDurMs)
+                                        latestOnPreview(scrubbedMs)
+
+                                        val now = SystemClock.uptimeMillis()
+                                        if (now - lastLiveSeekUptime >= 85L) {
+                                            lastLiveSeekUptime = now
+                                            latestOnCommitSeek(scrubbedMs)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } finally {
+                        isFingerScratching = false
+                        if (didRotate && totalDurMs > 0L) {
+                            latestOnCommitSeek(scrubbedMs)
+                        }
+                        latestOnPreview(null)
+                    }
+                }
+            }
             .graphicsLayer {
                 rotationZ = rotationDeg.floatValue
             }
@@ -490,23 +596,23 @@ private fun SharySpinningVinylDisc(
                 val cx = size.width / 2f
                 val cy = size.height / 2f
                 val outerR = size.minDimension / 2f
-                val grooveStrokePx = 1.35.dp.toPx()
+                val grooveStrokePx = 1.4.dp.toPx()
                 val rimStrokePx = 1.6.dp.toPx()
 
-                // Радиус центрального круга ~ 0.31 * outerR (диаметр центрального круга D = 0.62 * outerR).
-                // На среднем радиусе дорожек (0.64 * outerR) дуга длиной D занимает угол ~ 0.96 рад (~55 градусов).
-                val zigzagCenterAngle = (-PI / 4.0).toFloat()
-                val zigzagHalfSpan = 0.48f // полный сектор 0.96 рад — по длине равен кругу в центре пластинки
+                // Острый зигзагообразный участок внизу пластинки (PI / 2), по ширине равный кругу в центре пластинки
+                val zigzagCenterAngle = (PI / 2.0).toFloat()
+                val zigzagHalfSpan = 0.48f
 
                 val grooveCount = 6
                 val groovePaths = Array(grooveCount) { idx ->
                     val baseR = outerR * (0.42f + idx * 0.088f)
-                    buildVinylGrooveWithZigzagZone(
+                    buildSharpSpikyVinylGroove(
                         cx = cx,
                         cy = cy,
+                        ringIndex = idx,
                         baseR = baseR,
                         waveAmp = outerR * 0.015f,
-                        zigzagAmp = outerR * 0.021f,
+                        maxSpikeAmp = outerR * 0.036f,
                         zigzagCenterRad = zigzagCenterAngle,
                         zigzagHalfSpanRad = zigzagHalfSpan,
                         phaseOffset = idx * 0.35f
@@ -532,14 +638,12 @@ private fun SharySpinningVinylDisc(
                 )
 
                 onDrawBehind {
-                    // Чёрный диск пластинки
                     drawCircle(
                         color = discColor,
                         radius = outerR,
                         center = Offset(cx, cy)
                     )
 
-                    // Блик по внешнему канту пластинки
                     drawCircle(
                         brush = rimBrush,
                         radius = outerR - rimStrokePx,
@@ -547,11 +651,12 @@ private fun SharySpinningVinylDisc(
                         style = Stroke(width = rimStrokePx)
                     )
 
-                    // Концентрические волнистые дорожки с малым участком зигзагов
+                    // StrokeJoin.Miter с высоким miter создаёт по-настоящему острые пики на зигзаге без скругления вершин
                     val strokeStyle = Stroke(
                         width = grooveStrokePx,
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Miter
+                        cap = StrokeCap.Butt,
+                        join = StrokeJoin.Miter,
+                        miter = 10f
                     )
                     for (gp in groovePaths) {
                         drawPath(
@@ -561,7 +666,6 @@ private fun SharySpinningVinylDisc(
                         )
                     }
 
-                    // Мягкое бордовое круглое свечение из центра
                     drawCircle(
                         brush = centerHaloBrush,
                         radius = outerR * 0.42f,
@@ -571,7 +675,6 @@ private fun SharySpinningVinylDisc(
             },
         contentAlignment = Alignment.Center
     ) {
-        // Центральное яблоко пластинки (диаметр ~33% диска)
         Box(
             modifier = Modifier
                 .fillMaxSize(0.33f)
@@ -591,7 +694,6 @@ private fun SharySpinningVinylDisc(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                // Если фото нет — серый логотип приложения на фоне слегка бордового круглого свечения из центра
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -620,7 +722,7 @@ private fun SharySpinningVinylDisc(
             }
         }
 
-        // Небольшой тёмный круг строго в центре пластинки (шпиндельное отверстие как на фото)
+        // Небольшой тёмный круг строго в центре пластинки
         Box(
             modifier = Modifier
                 .fillMaxSize(0.068f)
@@ -635,60 +737,60 @@ private fun SharySpinningVinylDisc(
     }
 }
 
-// Строит замкнутую дорожку пластинки: плавные волны по кругу + малый зигзагообразный сектор длиной с центральный круг
-private fun buildVinylGrooveWithZigzagZone(
+// Строит замкнутую дорожку пластинки: плавные волны по окружности + острый зубчатый зигзаг-импульс (без плоских полок!)
+private fun buildSharpSpikyVinylGroove(
     cx: Float,
     cy: Float,
+    ringIndex: Int,
     baseR: Float,
     waveAmp: Float,
-    zigzagAmp: Float,
+    maxSpikeAmp: Float,
     zigzagCenterRad: Float,
     zigzagHalfSpanRad: Float,
     phaseOffset: Float
 ): Path {
     val path = Path()
     val twoPi = (2.0 * PI).toFloat()
-    val totalSteps = 180 // шаг 2 градуса, в зоне зигзага даёт чёткие зубчики
+    val startSmoothTheta = zigzagCenterRad + zigzagHalfSpanRad
+    val endSmoothTheta = zigzagCenterRad + twoPi - zigzagHalfSpanRad
 
-    var zigzagToggle = 1f
-    for (i in 0..totalSteps) {
-        val theta = -PI.toFloat() + twoPi * (i.toFloat() / totalSteps)
-        val angDiff = normalizeAngleDiff(theta, zigzagCenterRad)
-        val absDiff = abs(angDiff)
-
-        val r = if (absDiff <= zigzagHalfSpanRad) {
-            // Небольшая область в виде чётких зигзагнутых линий (с плавным входом по краям сектора)
-            val edgeTaper = ((zigzagHalfSpanRad - absDiff) / (zigzagHalfSpanRad * 0.22f))
-                .coerceIn(0f, 1f)
-            if (i % 2 == 0) zigzagToggle = -zigzagToggle
-            val zigR = baseR + zigzagToggle * zigzagAmp
-            val smoothR = baseR + waveAmp * sin(18f * theta + phaseOffset)
-            smoothR + (zigR - smoothR) * edgeTaper
-        } else {
-            baseR + waveAmp * sin(18f * theta + phaseOffset)
-        }
-
+    // 1. Плавная волнистая часть по остальной окружности
+    val smoothSteps = 136
+    for (i in 0..smoothSteps) {
+        val frac = i.toFloat() / smoothSteps
+        val theta = startSmoothTheta + (endSmoothTheta - startSmoothTheta) * frac
+        val r = baseR + waveAmp * sin(18f * theta + phaseOffset)
         val x = cx + r * cos(theta)
         val y = cy + r * sin(theta)
         if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
     }
+
+    // 2. Острый зигзагообразный сектор: каждая вершина строго чередует верхний и нижний острый пик (V-образные зубцы)
+    val spikeVertices = 17
+    val zigStart = zigzagCenterRad - zigzagHalfSpanRad
+    val zigEnd = zigzagCenterRad + zigzagHalfSpanRad
+    // Идём в том же направлении обхода (от endSmoothTheta == zigStart + 2π к startSmoothTheta + 2π)
+    for (k in 1 until spikeVertices) {
+        val u = k.toFloat() / spikeVertices // 0..1 внутри зоны зигзага
+        val theta = zigStart + (zigEnd - zigStart) * u
+        val sign = if (k % 2 == 1) -1f else 1f
+        // Куполообразная огибающая + разная высота острых зубцов как на эскизе звуковой волны
+        val bellEnvelope = sin(u * PI).toFloat()
+        val toothVariety = 0.58f + 0.42f * abs(sin(k * 2.15f + ringIndex * 0.95f))
+        val spikeOffset = sign * maxSpikeAmp * bellEnvelope * toothVariety
+        val r = baseR + spikeOffset
+        path.lineTo(cx + r * cos(theta), cy + r * sin(theta))
+    }
+
     path.close()
     return path
 }
 
-private fun normalizeAngleDiff(a: Float, b: Float): Float {
-    val twoPi = (2.0 * PI).toFloat()
-    var d = (a - b) % twoPi
-    if (d > PI) d -= twoPi
-    if (d < -PI) d += twoPi
-    return d
-}
-
-// Изолированный компонент таймлайна: читает поток positionMs локально, не вызывая рекомпозиций остального плеера
 @Composable
 private fun PlayerTimelineSection(
     positionMsFlow: StateFlow<Long>,
     durationMsFlow: StateFlow<Long>,
+    externalScratchMs: Long?,
     isSelectedSongCurrent: Boolean,
     fallbackDurationMs: Long,
     onSeekToMs: (Long) -> Unit,
@@ -713,6 +815,7 @@ private fun PlayerTimelineSection(
 
     val currentPosMs = when {
         isDragging -> (dragFraction * totalDurationMs).toLong()
+        externalScratchMs != null -> externalScratchMs.coerceIn(0L, max(totalDurationMs, externalScratchMs))
         isSelectedSongCurrent -> livePosMs.coerceIn(0L, max(totalDurationMs, livePosMs))
         else -> 0L
     }
@@ -724,6 +827,7 @@ private fun PlayerTimelineSection(
     }
 
     val timelineDesc = stringResource(R.string.player_timeline_description)
+    val activeThumb = isDragging || externalScratchMs != null
 
     Column(modifier = modifier) {
         Canvas(
@@ -765,11 +869,10 @@ private fun PlayerTimelineSection(
                 }
         ) {
             val trackHeight = 4.2.dp.toPx()
-            val thumbRadius = if (isDragging) 7.5.dp.toPx() else 6.0.dp.toPx()
+            val thumbRadius = if (activeThumb) 7.5.dp.toPx() else 6.0.dp.toPx()
             val centerY = size.height / 2f
             val activeX = (size.width * progressFraction).coerceIn(0f, size.width)
 
-            // Полная полоса длительности трека
             drawLine(
                 color = surfaces.playerTrackInactive,
                 start = Offset(0f, centerY),
@@ -778,7 +881,6 @@ private fun PlayerTimelineSection(
                 cap = StrokeCap.Round
             )
 
-            // Пройденная часть трека
             if (activeX > 0.5f) {
                 drawLine(
                     color = surfaces.playerAccent,
@@ -789,7 +891,6 @@ private fun PlayerTimelineSection(
                 )
             }
 
-            // Круглый бегунок текущей позиции
             drawCircle(
                 color = surfaces.playerAccent,
                 radius = thumbRadius,
@@ -855,9 +956,9 @@ private fun PlayerTransportControlsRow(
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.Top
     ) {
-        // Слева от перемотки: случайное воспроизведение
+        // Боковая кнопка слева: случайный порядок (опущена чуть ниже относительно центрального ряда как на фото)
         val shuffleTint by animateColorAsState(
             targetValue = if (isShuffleEnabled) surfaces.transportPrimaryIcon else surfaces.transportSecondaryIcon,
             animationSpec = tween(120),
@@ -866,8 +967,9 @@ private fun PlayerTransportControlsRow(
         PlayerSmallIconButton(
             label = stringResource(R.string.action_shuffle),
             isSelected = isShuffleEnabled,
-            touchSize = 40.dp,
-            onClick = onShuffleClick
+            touchSize = 42.dp,
+            onClick = onShuffleClick,
+            modifier = Modifier.padding(top = 24.dp)
         ) {
             SharyShuffleIcon(
                 tint = shuffleTint,
@@ -880,7 +982,8 @@ private fun PlayerTransportControlsRow(
             label = stringResource(R.string.action_previous),
             isSelected = false,
             touchSize = 42.dp,
-            onClick = onPreviousClick
+            onClick = onPreviousClick,
+            modifier = Modifier.padding(top = 8.dp)
         ) {
             SharySkipPreviousIcon(
                 tint = surfaces.transportPrimaryIcon,
@@ -924,7 +1027,8 @@ private fun PlayerTransportControlsRow(
             label = stringResource(R.string.action_next),
             isSelected = false,
             touchSize = 42.dp,
-            onClick = onNextClick
+            onClick = onNextClick,
+            modifier = Modifier.padding(top = 8.dp)
         ) {
             SharySkipNextIcon(
                 tint = surfaces.transportPrimaryIcon,
@@ -932,7 +1036,7 @@ private fun PlayerTransportControlsRow(
             )
         }
 
-        // Справа от перемотки: цикличность песни (повтор текущего трека)
+        // Боковая кнопка справа: цикличность песни (опущена симметрично левой кнопке как на фото)
         val repeatTint by animateColorAsState(
             targetValue = if (isRepeatEnabled) surfaces.transportPrimaryIcon else surfaces.transportSecondaryIcon,
             animationSpec = tween(120),
@@ -941,8 +1045,9 @@ private fun PlayerTransportControlsRow(
         PlayerSmallIconButton(
             label = stringResource(R.string.action_repeat),
             isSelected = isRepeatEnabled,
-            touchSize = 40.dp,
-            onClick = onRepeatClick
+            touchSize = 42.dp,
+            onClick = onRepeatClick,
+            modifier = Modifier.padding(top = 24.dp)
         ) {
             SharyRepeatIcon(
                 tint = repeatTint,
@@ -958,6 +1063,7 @@ private fun PlayerSmallIconButton(
     isSelected: Boolean,
     touchSize: androidx.compose.ui.unit.Dp,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     iconContent: @Composable () -> Unit
 ) {
     val surfaces = SharyThemeTokens.surfaces
@@ -978,7 +1084,7 @@ private fun PlayerSmallIconButton(
     )
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(touchSize)
             .semantics {
                 contentDescription = label
@@ -1011,9 +1117,6 @@ private fun PlayerSmallIconButton(
     }
 }
 
-// Квадратная мини-пластинка песни в нижнем слайдере:
-// - в центре обложка трека, а если фото нет — логотип SHARY;
-// - снизу бегущее справа налево и плавно исчезающее название песни.
 @Composable
 private fun MiniSongPlateCard(
     song: Song,
@@ -1078,7 +1181,6 @@ private fun MiniSongPlateCard(
             )
             .padding(6.dp)
     ) {
-        // В центре мини-пластинки — обложка песни или логотип SHARY
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -1104,7 +1206,6 @@ private fun MiniSongPlateCard(
             }
         }
 
-        // Бегущее справа налево и плавно исчезающее название песни в нижней части мини-пластинки
         RightToLeftFadingSongTitle(
             title = song.title,
             modifier = Modifier
@@ -1115,7 +1216,6 @@ private fun MiniSongPlateCard(
     }
 }
 
-// Бегущая строка названия на мини-пластинке: плавно движется справа налево в graphicsLayer и исчезает у краёв
 @Composable
 private fun RightToLeftFadingSongTitle(
     title: String,

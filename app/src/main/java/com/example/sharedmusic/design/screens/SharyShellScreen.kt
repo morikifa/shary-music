@@ -1,6 +1,7 @@
 package com.example.sharedmusic.design.screens
 
 import android.net.Uri
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -107,6 +108,7 @@ fun SharyShellScreen(
     }
 
     var internalReactionCount by remember { mutableIntStateOf(0) }
+    var lastSeekReactionUptime by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     var isFirstPlayEmission by remember { mutableStateOf(true) }
 
     LaunchedEffect(isPlaying) {
@@ -219,7 +221,11 @@ fun SharyShellScreen(
                                     onShuffleClick = onShuffleClick,
                                     onRepeatClick = onRepeatClick,
                                     onSeekSelectedSong = { song, targetMs ->
-                                        internalReactionCount += 1
+                                        val now = SystemClock.uptimeMillis()
+                                        if (now - lastSeekReactionUptime > 360L) {
+                                            lastSeekReactionUptime = now
+                                            internalReactionCount += 1
+                                        }
                                         onSeekSelectedSong(song, targetMs)
                                     },
                                     onToggleFavorite = { song ->
@@ -334,7 +340,7 @@ private fun SharyShellVinylPlayerPreview() {
     var favIds by remember { mutableStateOf(setOf<String>()) }
     var activeSongId by remember { mutableStateOf<String?>("2") }
     var selectedId by remember { mutableStateOf<String?>("2") }
-    var playing by remember { mutableStateOf(true) }
+    var playing by remember { mutableStateOf(false) }
     val posFlow = remember { MutableStateFlow(18_000L) }
     val durFlow = remember { MutableStateFlow(55_000L) }
 
@@ -376,7 +382,7 @@ private fun SharyShellVinylPlayerPreview() {
             onSongClick = { clicked ->
                 selectedId = clicked.id
                 activeSongId = clicked.id
-                playing = true
+                playing = false
                 playerOpen = true
             },
             onToggleFavoriteSong = { id ->

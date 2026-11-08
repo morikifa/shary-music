@@ -31,19 +31,19 @@ object SharyDimens {
     // Внутренний отступ контента внутри средней панели
     val PanelInnerPadding: Dp = 12.dp
 
-    // Нижняя панель навигации и центральный круг "+" / Play-Pause (70.dp)
+    // Нижняя панель навигации и слегка опущенный центральный круг "+" / Play-Pause (70.dp) с сохранением впадины
     val BottomAreaBarHeight: Dp = 68.dp
     val AddButtonSize: Dp = 70.dp
     val BottomNotchOuterRadius: Dp = 42.dp
     val BottomNotchShoulderRadius: Dp = 12.dp
-    val BottomNotchCenterOffsetY: Dp = (-17).dp
-    val BottomNotchHorizontalSpan: Dp = 96.dp
+    val BottomNotchCenterOffsetY: Dp = (-8).dp
+    val BottomNotchHorizontalSpan: Dp = 102.dp
 
-    // Иконки нижней панели навигации и круглая подложка выделения (строго 1:1)
-    val BottomNavIconSize: Dp = 24.dp
+    // Иконки нижней панели навигации (увеличены до 26.dp и разнесены на 16.dp)
+    val BottomNavIconSize: Dp = 26.dp
     val BottomNavTouchTargetSize: Dp = 46.dp
     val BottomNavSelectionCircleSize: Dp = 44.dp
-    val BottomNavIconSpacing: Dp = 6.dp
+    val BottomNavIconSpacing: Dp = 16.dp
     val CenterCircleIconSize: Dp = 28.dp
 
     // Полоса из 4 значков механики музыки между средней и нижней серыми областями (в Комнате)
@@ -62,16 +62,17 @@ object SharyDimens {
     // Увеличенный в 2 раза значок пустого списка (без стрелки и без текста)
     val EmptyStateIconSize: Dp = 200.dp
 
-    // Элементы винилового проигрывателя внутри средней области (Библиотека -> нажатие на трек)
+    // Элементы винилового проигрывателя внутри средней области
     val PlayerCornerTriangleSize: Dp = 64.dp
-    val PlayerVinylMaxSize: Dp = 252.dp
+    val PlayerVinylMaxSize: Dp = 248.dp
     val PlayerPlayButtonSize: Dp = 58.dp
-    val PlayerMiniPlateSize: Dp = 96.dp
+    val PlayerMiniPlateSize: Dp = 94.dp
     val PlayerMiniPlateCornerRadius: Dp = 12.dp
+    val PlayerMiniPlateArchLift: Dp = 24.dp
 
-    // На обычных вкладках средняя область слегка заходит за круг "+" (70.dp)
+    // На обычных вкладках средняя область слегка заходит за опущенный круг "+"
     val MiddleBottomInsetDefault: Dp =
-        ScreenOuterMargin + BottomAreaBarHeight + 6.dp
+        ScreenOuterMargin + BottomAreaBarHeight + 4.dp
 
     // Во вкладке «Комната» средняя область поднимается выше, освобождая место под 4 значка музыки
     val MiddleBottomInsetRoom: Dp =
