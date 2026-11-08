@@ -75,7 +75,7 @@ val DarkCherrySurfacePalette = SharySurfacePalette(
     addCircleContainer = SharyCherry,
     addCircleContainerPressed = SharyCherry.copy(alpha = 0.82f),
     addCircleIcon = SharyMilk,
-    logoPrimaryBar = lerp(SharyCherry, SharyMilk, 0.18f),
+    logoPrimaryBar = lerp(SharyCherry, SharyMilk, 0.48f),
     logoSecondaryBar = SharyMilk,
     placeholderCoverFill = SharyBlack.copy(alpha = 0.52f),
     placeholderLogoPrimary = SharyMilk.copy(alpha = 0.34f),

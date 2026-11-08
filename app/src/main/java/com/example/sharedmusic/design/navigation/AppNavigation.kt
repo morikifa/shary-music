@@ -207,8 +207,12 @@ fun AppNavigation() {
         },
         onSeekSelectedSong = { song, targetMs ->
             if (currentSong?.id != song.id) {
+                val wasPlaying = isPlaying
                 playerSelectedSongId = song.id
                 musicViewModel.playSong(song)
+                if (!wasPlaying) {
+                    musicViewModel.toggleMusic()
+                }
             }
             musicViewModel.seekTo(targetMs)
         },
@@ -240,12 +244,13 @@ fun AppNavigation() {
         isRepeatEnabled = isRepeatEnabled,
         externalReactionTrigger = externalReactionTrigger,
         onSongClick = { clickedSong ->
-            // При нажатии песни из списка открывается виниловый плеер и песня воспроизводится
+            // При нажатии песни из списка открывается виниловый плеер, но музыка стоит НА ПАУЗЕ
             playerSelectedSongId = clickedSong.id
             isLibraryPlayerOpen = true
             if (currentSong?.id != clickedSong.id) {
                 musicViewModel.playSong(clickedSong)
-            } else if (!isPlaying) {
+                musicViewModel.toggleMusic()
+            } else if (isPlaying) {
                 musicViewModel.toggleMusic()
             }
         },
