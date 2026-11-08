@@ -10,12 +10,11 @@ val SharyCherry = Color(0xFF411018)
 val SharyMilk = Color(0xFFFFFDF4)
 val SharyBlack = Color(0xFF222323)
 
-// Перечень цветовых пресетов темы (сейчас базовый, готов к добавлению других палитр)
 enum class SharyColorPreset {
     CHERRY_MILK_BLACK
 }
 
-// Набор плоских цветов интерфейса с реальной полупрозрачностью (alpha) и цветов векторных волн
+// Набор цветов полупрозрачных матовых областей с blur, лёгкого переливания Milk и объёмной векторной анимации
 @Immutable
 data class SharySurfacePalette(
     val backgroundBase: Color,
@@ -23,6 +22,7 @@ data class SharySurfacePalette(
     val barBorder: Color,
     val middleFill: Color,
     val middleBorder: Color,
+    val milkShimmerSpot: Color,
     val navIconInactive: Color,
     val navIconSelected: Color,
     val navSelectionCircleSelected: Color,
@@ -32,65 +32,71 @@ data class SharySurfacePalette(
     val addCircleContainer: Color,
     val addCircleContainerPressed: Color,
     val addCircleIcon: Color,
-    // Цвета фирменного логотипа SHARY в верхней панели
     val logoPrimaryBar: Color,
     val logoSecondaryBar: Color,
-    // Цвета серой заглушки с логотипом SHARY для песен без встроенной обложки
     val placeholderCoverFill: Color,
     val placeholderLogoPrimary: Color,
     val placeholderLogoSecondary: Color,
-    // Цвета карточек плейлиста, текста и цветного сердечка
     val songRowFill: Color,
     val songRowActiveFill: Color,
     val songRowBorder: Color,
+    val recentChipFill: Color,
     val textPrimary: Color,
     val textSecondary: Color,
     val heartActive: Color,
-    // Цвета зацикленной векторной анимации волн на заднем плане 1-й и 2-й областей
+    // Цвета объёмной векторной анимации (размытия, лучи и волны в стиле Яндекс Музыки)
+    val vibeDeepNebula: Color,
     val vibeDeepAura: Color,
+    val vibeRayGlow: Color,
     val vibeMidSilk: Color,
     val vibeBrightCrest: Color
 )
 
-// Палитра тёмной темы: ровный фон Black (#222323), реально полупрозрачные серые области и акценты Cherry/Milk
+// Палитра тёмной темы
 val DarkCherrySurfacePalette = SharySurfacePalette(
     backgroundBase = SharyBlack,
-    barFill = lerp(SharyBlack, SharyMilk, 0.22f).copy(alpha = 0.45f),
-    barBorder = SharyMilk.copy(alpha = 0.06f),
-    middleFill = lerp(SharyBlack, SharyMilk, 0.26f).copy(alpha = 0.50f),
-    middleBorder = SharyMilk.copy(alpha = 0.08f),
+    barFill = lerp(SharyBlack, SharyMilk, 0.20f).copy(alpha = 0.44f),
+    barBorder = SharyMilk.copy(alpha = 0.08f),
+    middleFill = lerp(SharyBlack, SharyMilk, 0.24f).copy(alpha = 0.48f),
+    middleBorder = SharyMilk.copy(alpha = 0.09f),
+    // Почти незаметное переливание цветом Milk внутри 3 серых областей с сохранением полупрозрачности
+    milkShimmerSpot = SharyMilk.copy(alpha = 0.042f),
     navIconInactive = SharyMilk.copy(alpha = 0.62f),
     navIconSelected = SharyMilk,
     navSelectionCircleSelected = SharyCherry.copy(alpha = 0.68f),
-    navSelectionCirclePressed = SharyCherry.copy(alpha = 0.46f),
+    navSelectionCirclePressed = SharyCherry.copy(alpha = 0.48f),
     transportPrimaryIcon = SharyMilk,
     transportSecondaryIcon = SharyMilk.copy(alpha = 0.52f),
     addCircleContainer = SharyCherry,
-    addCircleContainerPressed = SharyCherry.copy(alpha = 0.80f),
+    addCircleContainerPressed = SharyCherry.copy(alpha = 0.82f),
     addCircleIcon = SharyMilk,
-    logoPrimaryBar = lerp(SharyCherry, SharyMilk, 0.16f),
+    logoPrimaryBar = lerp(SharyCherry, SharyMilk, 0.18f),
     logoSecondaryBar = SharyMilk,
     placeholderCoverFill = SharyBlack.copy(alpha = 0.52f),
     placeholderLogoPrimary = SharyMilk.copy(alpha = 0.34f),
     placeholderLogoSecondary = SharyMilk.copy(alpha = 0.56f),
     songRowFill = SharyBlack.copy(alpha = 0.34f),
-    songRowActiveFill = SharyCherry.copy(alpha = 0.52f),
-    songRowBorder = SharyMilk.copy(alpha = 0.06f),
+    songRowActiveFill = SharyCherry.copy(alpha = 0.54f),
+    songRowBorder = SharyMilk.copy(alpha = 0.07f),
+    recentChipFill = SharyBlack.copy(alpha = 0.40f),
     textPrimary = SharyMilk,
     textSecondary = SharyMilk.copy(alpha = 0.58f),
     heartActive = lerp(SharyCherry, SharyMilk, 0.36f),
-    vibeDeepAura = lerp(SharyCherry, SharyMilk, 0.08f),
-    vibeMidSilk = lerp(SharyCherry, SharyMilk, 0.36f),
-    vibeBrightCrest = lerp(SharyCherry, SharyMilk, 0.76f)
+    vibeDeepNebula = SharyCherry,
+    vibeDeepAura = lerp(SharyCherry, SharyMilk, 0.14f),
+    vibeRayGlow = lerp(SharyCherry, SharyMilk, 0.46f),
+    vibeMidSilk = lerp(SharyCherry, SharyMilk, 0.40f),
+    vibeBrightCrest = lerp(SharyCherry, SharyMilk, 0.80f)
 )
 
-// Палитра светлой темы: ровный фон Milk (#FFFDF4), реально полупрозрачные серые области и акценты Cherry
+// Палитра светлой темы
 val LightCherrySurfacePalette = SharySurfacePalette(
     backgroundBase = SharyMilk,
-    barFill = SharyBlack.copy(alpha = 0.09f),
+    barFill = SharyBlack.copy(alpha = 0.08f),
     barBorder = SharyBlack.copy(alpha = 0.08f),
     middleFill = SharyBlack.copy(alpha = 0.06f),
     middleBorder = SharyBlack.copy(alpha = 0.08f),
+    milkShimmerSpot = SharyMilk.copy(alpha = 0.18f),
     navIconInactive = SharyBlack.copy(alpha = 0.58f),
     navIconSelected = SharyCherry,
     navSelectionCircleSelected = SharyCherry.copy(alpha = 0.22f),
@@ -108,15 +114,17 @@ val LightCherrySurfacePalette = SharySurfacePalette(
     songRowFill = SharyBlack.copy(alpha = 0.05f),
     songRowActiveFill = SharyCherry.copy(alpha = 0.16f),
     songRowBorder = SharyBlack.copy(alpha = 0.07f),
+    recentChipFill = SharyBlack.copy(alpha = 0.07f),
     textPrimary = SharyBlack,
     textSecondary = SharyBlack.copy(alpha = 0.56f),
     heartActive = SharyCherry,
-    vibeDeepAura = lerp(SharyMilk, SharyCherry, 0.32f),
-    vibeMidSilk = lerp(SharyMilk, SharyCherry, 0.56f),
+    vibeDeepNebula = lerp(SharyMilk, SharyCherry, 0.28f),
+    vibeDeepAura = lerp(SharyMilk, SharyCherry, 0.38f),
+    vibeRayGlow = lerp(SharyMilk, SharyCherry, 0.50f),
+    vibeMidSilk = lerp(SharyMilk, SharyCherry, 0.58f),
     vibeBrightCrest = SharyCherry
 )
 
-// Поставщик палитры вниз по дереву Compose
 val LocalSharySurfacePalette = staticCompositionLocalOf {
     DarkCherrySurfacePalette
 }

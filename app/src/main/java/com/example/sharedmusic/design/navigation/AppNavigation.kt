@@ -18,7 +18,7 @@ import com.example.sharedmusic.design.screens.SharyShellScreen
 import com.example.sharedmusic.logic.viewmodel.MusicViewModel
 import kotlin.math.abs
 
-// Корневая точка входа UI: связывает каркас SHARY, плейлист, избранное, выбор файлов и управление музыкой
+// Корневая точка входа UI: связывает каркас SHARY, плейлист, избранное, поиск с недавними и управление музыкой
 @Composable
 fun AppNavigation() {
     val context = LocalContext.current.applicationContext
@@ -27,10 +27,32 @@ fun AppNavigation() {
     var selectedTab by rememberSaveable { mutableStateOf(SharyTab.LIBRARY) }
     var isShuffleEnabled by rememberSaveable { mutableStateOf(false) }
     var isRepeatEnabled by rememberSaveable { mutableStateOf(false) }
+    var isSearchActive by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+
     var favoriteSongIds by rememberSaveable {
         mutableStateOf(FavoriteSongsStore.loadFavoriteIds(context))
     }
+    var recentSearches by rememberSaveable {
+        mutableStateOf(FavoriteSongsStore.loadRecentSearches(context))
+    }
     var externalReactionTrigger by rememberSaveable { mutableIntStateOf(0) }
+
+    val recordRecent: (String) -> Unit = { rawText ->
+        val updated = FavoriteSongsStore.recordRecentSearch(recentSearches, rawText)
+        if (updated != recentSearches) {
+            recentSearches = updated
+            FavoriteSongsStore.saveRecentSearches(context, updated)
+        }
+    }
+
+    val closeSearchCleanly: () -> Unit = {
+        if (searchQuery.isNotBlank()) {
+            recordRecent(searchQuery)
+        }
+        isSearchActive = false
+        searchQuery = ""
+    }
 
     val songs by musicViewModel.songs.collectAsState()
     val currentSong by musicViewModel.currentSong.collectAsState()
@@ -62,17 +84,56 @@ fun AppNavigation() {
 
     SharyShellScreen(
         selectedTab = selectedTab,
-        onTabSelect = { tab -> selectedTab = tab },
+        onTabSelect = { tab ->
+            if (tab == SharyTab.LIBRARY && selectedTab == SharyTab.LIBRARY && isSearchActive) {
+                closeSearchCleanly()
+            } else {
+                selectedTab = tab
+            }
+        },
         onAddSongsClick = { musicPickerLauncher.launch("audio/*") },
         songs = songs,
         currentSongId = currentSong?.id,
         favoriteSongIds = favoriteSongIds.toSet(),
+        isSearchActive = isSearchActive,
+        searchQuery = searchQuery,
+        onSearchQueryChange = { newQuery -> searchQuery = newQuery },
+        recentSearches = recentSearches,
+        onSelectRecentSearch = { chosen ->
+            searchQuery = chosen
+            recordRecent(chosen)
+        },
+        onRemoveRecentSearch = { itemToRemove ->
+            val updated = recentSearches.filterNot { it == itemToRemove }
+            recentSearches = updated
+            FavoriteSongsStore.saveRecentSearches(context, updated)
+        },
+        onClearRecentSearches = {
+            recentSearches = emptyList()
+            FavoriteSongsStore.saveRecentSearches(context, emptyList())
+        },
+        onCommitSearchEntry = { entry -> recordRecent(entry) },
+        onCloseSearch = closeSearchCleanly,
+        onTopLogoClick = {
+            if (isSearchActive) {
+                closeSearchCleanly()
+            }
+        },
+        onTopSearchClick = {
+            if (selectedTab != SharyTab.LIBRARY) {
+                selectedTab = SharyTab.LIBRARY
+                isSearchActive = true
+            } else if (isSearchActive) {
+                closeSearchCleanly()
+            } else {
+                isSearchActive = true
+            }
+        },
         isPlaying = isPlaying,
         isShuffleEnabled = isShuffleEnabled,
         isRepeatEnabled = isRepeatEnabled,
         externalReactionTrigger = externalReactionTrigger,
         onSongClick = { clickedSong ->
-            // При нажатии на песню в списке она сразу воспроизводится (или ставится на паузу/продолжает), без доп. окон
             if (currentSong?.id == clickedSong.id) {
                 musicViewModel.toggleMusic()
             } else {

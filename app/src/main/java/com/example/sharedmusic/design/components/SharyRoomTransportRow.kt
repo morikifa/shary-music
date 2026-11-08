@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -31,7 +32,7 @@ import com.example.sharedmusic.R
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyThemeTokens
 
-// Полоса из 4 значков перелистывания и механики музыки для вкладки «Комната» (между средней и нижней областями)
+// Полоса из 4 значков перелистывания и механики музыки для вкладки «Комната»
 @Composable
 fun SharyRoomTransportRow(
     isShuffleEnabled: Boolean,
@@ -118,6 +119,7 @@ private fun RoomTransportButton(
     val surfaces = SharyThemeTokens.surfaces
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val scale = rememberSharyInteractiveScale(isSelected = isToggled, isPressed = isPressed)
 
     val circleColor by animateColorAsState(
         targetValue = when {
@@ -163,6 +165,14 @@ private fun RoomTransportButton(
             ),
         contentAlignment = Alignment.Center
     ) {
-        iconContent(iconTint)
+        Box(
+            modifier = Modifier.graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+            contentAlignment = Alignment.Center
+        ) {
+            iconContent(iconTint)
+        }
     }
 }

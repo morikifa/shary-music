@@ -6,8 +6,11 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.LruCache
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -18,16 +21,17 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.max
 
-// Дополнительные метаданные аудиофайла: встроенная обложка, длительность и вес файла в байтах
+// Расширенные метаданные аудиофайла для карточки трека, сортировки и фильтрации по формату
 data class SongExtraMetadata(
     val coverBitmap: ImageBitmap? = null,
     val durationMs: Long = 0L,
-    val sizeBytes: Long = 0L
+    val sizeBytes: Long = 0L,
+    val addedTimestampMs: Long = 0L,
+    val extension: String = "mp3"
 )
 
-// Память-кэш метаданных песен, чтобы список не перечитывал файлы при прокрутке
 private object SongMetadataMemoryCache {
-    private val cache = object : LruCache<String, SongExtraMetadata>(96) {}
+    private val cache = object : LruCache<String, SongExtraMetadata>(128) {}
 
     fun get(songId: String): SongExtraMetadata? = synchronized(cache) {
         cache.get(songId)
@@ -38,18 +42,64 @@ private object SongMetadataMemoryCache {
     }
 }
 
-// Асинхронно подгружает обложку трека, точную длительность и размер файла в фоновом потоке
+// Фоновая предзагрузка метаданных всего списка песен для мгновенной сортировки по весу, дате, длительности и формату
+@Composable
+fun rememberSongsMetadataMap(songs: List<Song>): Map<String, SongExtraMetadata> {
+    val isPreview = LocalInspectionMode.current
+    if (isPreview) {
+        return remember(songs) {
+            songs.mapIndexed { idx, s ->
+                s.id to SongExtraMetadata(
+                    coverBitmap = null,
+                    durationMs = if (s.durationMs > 0L) s.durationMs else (180_000L + idx * 25_000L),
+                    sizeBytes = 4_200_000L + idx * 950_000L,
+                    addedTimestampMs = 1_700_000_000_000L + idx * 60_000L,
+                    extension = if (idx % 3 == 2) "flac" else "mp3"
+                )
+            }.toMap()
+        }
+    }
+
+    val context = LocalContext.current.applicationContext
+    val mapState = remember { mutableStateOf<Map<String, SongExtraMetadata>>(emptyMap()) }
+
+    LaunchedEffect(songs) {
+        if (songs.isEmpty()) {
+            mapState.value = emptyMap()
+            return@LaunchedEffect
+        }
+        val result = withContext(Dispatchers.IO) {
+            val loadedMap = LinkedHashMap<String, SongExtraMetadata>(songs.size)
+            for (song in songs) {
+                val cached = SongMetadataMemoryCache.get(song.id)
+                if (cached != null) {
+                    loadedMap[song.id] = cached
+                } else {
+                    val extracted = extractSongMetadata(context, song)
+                    SongMetadataMemoryCache.put(song.id, extracted)
+                    loadedMap[song.id] = extracted
+                }
+            }
+            loadedMap
+        }
+        mapState.value = result
+    }
+
+    return mapState.value
+}
+
 @Composable
 fun rememberSongExtraMetadata(song: Song): State<SongExtraMetadata> {
     val isPreview = LocalInspectionMode.current
     if (isPreview) {
-        val fallbackSize = 4_823_450L
-        return androidx.compose.runtime.remember(song.id) {
-            androidx.compose.runtime.mutableStateOf(
+        return remember(song.id) {
+            mutableStateOf(
                 SongExtraMetadata(
                     coverBitmap = null,
                     durationMs = if (song.durationMs > 0L) song.durationMs else 205_000L,
-                    sizeBytes = fallbackSize
+                    sizeBytes = 4_823_450L,
+                    addedTimestampMs = 1_700_000_000_000L,
+                    extension = "mp3"
                 )
             )
         }
@@ -77,15 +127,27 @@ fun rememberSongExtraMetadata(song: Song): State<SongExtraMetadata> {
 }
 
 private fun extractSongMetadata(context: Context, song: Song): SongExtraMetadata {
-    val sizeBytes = resolveFileSizeBytes(context, song.uri)
+    val path = song.uri.path
+    val localFile = if (!path.isNullOrBlank()) File(path) else null
+    val sizeBytes = if (localFile != null && localFile.exists() && localFile.isFile) {
+        localFile.length()
+    } else {
+        resolveContentSizeBytes(context, song.uri)
+    }
+    val addedTimestampMs = if (localFile != null && localFile.exists()) {
+        localFile.lastModified()
+    } else {
+        0L
+    }
+    val ext = localFile?.extension?.lowercase()?.ifBlank { "audio" } ?: "audio"
+
     var durationMs = song.durationMs
     var coverImage: ImageBitmap? = null
 
     val retriever = MediaMetadataRetriever()
     try {
-        val localPath = song.uri.path
-        if (!localPath.isNullOrBlank() && File(localPath).exists()) {
-            retriever.setDataSource(localPath)
+        if (localFile != null && localFile.exists()) {
+            retriever.setDataSource(localFile.absolutePath)
         } else {
             retriever.setDataSource(context, song.uri)
         }
@@ -102,7 +164,6 @@ private fun extractSongMetadata(context: Context, song: Song): SongExtraMetadata
             coverImage = decodeSampledBitmap(pictureBytes, maxSidePx = 256)
         }
     } catch (_: Exception) {
-        // Если аудиофайл без тегов или нестандартного контейнера — оставляем серое лого SHARY
     } finally {
         try {
             retriever.release()
@@ -113,18 +174,13 @@ private fun extractSongMetadata(context: Context, song: Song): SongExtraMetadata
     return SongExtraMetadata(
         coverBitmap = coverImage,
         durationMs = durationMs,
-        sizeBytes = sizeBytes
+        sizeBytes = sizeBytes,
+        addedTimestampMs = addedTimestampMs,
+        extension = ext
     )
 }
 
-private fun resolveFileSizeBytes(context: Context, uri: Uri): Long {
-    val path = uri.path
-    if (!path.isNullOrBlank()) {
-        val file = File(path)
-        if (file.exists() && file.isFile) {
-            return file.length()
-        }
-    }
+private fun resolveContentSizeBytes(context: Context, uri: Uri): Long {
     return try {
         context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
             afd.length.coerceAtLeast(0L)

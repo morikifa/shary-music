@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -51,8 +52,7 @@ import kotlin.math.atan2
 import kotlin.math.min
 import kotlin.math.sqrt
 
-// Область 4 (из 4): Нижняя полупрозрачная панель навигации с увеличенным в 1.8 раза центральным кругом (94.dp).
-// На вкладке 2 (Комната) круг показывает значок воспроизведения/паузы, на остальных окнах — значок "+".
+// Область 4 (из 4): Нижняя полупрозрачная матовая панель навигации с центральным кругом 70.dp
 @Composable
 fun SharyBottomArea(
     selectedTab: SharyTab,
@@ -90,6 +90,12 @@ fun SharyBottomArea(
 
     val centerInteraction = remember { MutableInteractionSource() }
     val isCenterPressed by centerInteraction.collectIsPressedAsState()
+    val centerScale = rememberSharyInteractiveScale(
+        isSelected = isRoomTab && isPlaying,
+        isPressed = isCenterPressed,
+        selectedScale = 1.05f,
+        pressedScale = 1.10f
+    )
     val centerContainerColor by animateColorAsState(
         targetValue = if (isCenterPressed) {
             surfaces.addCircleContainerPressed
@@ -116,7 +122,6 @@ fun SharyBottomArea(
             .fillMaxWidth()
             .height(totalWrapperHeight)
     ) {
-        // Реально полупрозрачная серая панель без вертикального сжатия (contentPadding vertical = 0.dp)
         OneUiGlassBox(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -131,7 +136,6 @@ fun SharyBottomArea(
                 modifier = Modifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Левые 2 вкладки: Библиотека и Комната
                 Row(
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(
@@ -152,10 +156,8 @@ fun SharyBottomArea(
                     )
                 }
 
-                // Свободный проём под центральный круг и концентрический вырез
                 Spacer(modifier = Modifier.width(SharyDimens.BottomNotchHorizontalSpan))
 
-                // Правые 2 вкладки: Настройки и Профиль
                 Row(
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(
@@ -178,12 +180,15 @@ fun SharyBottomArea(
             }
         }
 
-        // Увеличенный в 1.8 раза центральный круг (94.dp):
-        // на вкладке 2 (Комната) — Воспроизведение/Пауза, на остальных окнах — добавление песен "+"
+        // Центральный круг (70.dp) с плавным увеличением при зажиме
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .size(addButtonSize)
+                .graphicsLayer {
+                    scaleX = centerScale
+                    scaleY = centerScale
+                }
                 .semantics {
                     contentDescription = centerActionLabel
                     role = Role.Button
@@ -221,7 +226,7 @@ fun SharyBottomArea(
     }
 }
 
-// Отдельный значок вкладки: подложка рисуется через drawCircle, поэтому всегда остаётся идеальным кругом (не овалом)
+// Значок нижней панели: идеальный круг подложки + лёгкое увеличение при выборе и при зажиме
 @Composable
 private fun BottomTabItem(
     tab: SharyTab,
@@ -232,6 +237,7 @@ private fun BottomTabItem(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val label = stringResource(tab.labelResId)
+    val iconScale = rememberSharyInteractiveScale(isSelected = isSelected, isPressed = isPressed)
 
     val circleColor by animateColorAsState(
         targetValue = when {
@@ -278,14 +284,21 @@ private fun BottomTabItem(
             ),
         contentAlignment = Alignment.Center
     ) {
-        SharyBottomTabIcon(
-            tab = tab,
-            tint = iconTint
-        )
+        Box(
+            modifier = Modifier.graphicsLayer {
+                scaleX = iconScale
+                scaleY = iconScale
+            },
+            contentAlignment = Alignment.Center
+        ) {
+            SharyBottomTabIcon(
+                tab = tab,
+                tint = iconTint
+            )
+        }
     }
 }
 
-// Форма нижней панели со скруглёнными внешними углами и плавным полукруглым вырезом сверху по центру
 class BottomDockNotchShape(
     private val cornerRadius: Dp,
     private val cutoutRadius: Dp,
