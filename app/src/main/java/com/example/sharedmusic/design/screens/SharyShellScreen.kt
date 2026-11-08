@@ -1,6 +1,7 @@
 package com.example.sharedmusic.design.screens
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -36,10 +37,10 @@ import com.example.sharedmusic.design.theme.SharyTheme
 import com.example.sharedmusic.logic.model.Song
 
 // Сборка главного каркаса SHARY:
-// - Задний план с зацикленной векторной анимацией волн позади 1-й (верхней) и 2-й (средней) областей;
-// - В верхней панели: слева логотип SHARY, справа лупа поиска (нажатие даёт импульс волнам);
-// - В 1-м окне (Библиотека): двухвкладочный плейлист всех и понравившихся песен с обложками, МБ, временем, лайком и удалением;
-// - Во 2-м окне (Комната): в круге значок Play/Pause, а между средней и нижней серыми областями — 4 значка механики музыки.
+// - Задний план с зацикленной векторной анимацией волн, лучей и размытых облаков позади всех 3 серых областей;
+// - В верхней панели: вырез под фронтальную камеру и динамик сверху по центру, логотип SHARY слева и лупа поиска справа;
+// - В 1-м окне (Библиотека): 2 вкладки (все/избранное), слияние в строку поиска с недавними и сортировкой;
+// - Во 2-м окне (Комната): в круге 70.dp значок Play/Pause и 4 значка механики музыки над нижней панелью.
 @Composable
 fun SharyShellScreen(
     selectedTab: SharyTab,
@@ -49,6 +50,15 @@ fun SharyShellScreen(
     songs: List<Song> = emptyList(),
     currentSongId: String? = null,
     favoriteSongIds: Set<String> = emptySet(),
+    isSearchActive: Boolean = false,
+    searchQuery: String = "",
+    onSearchQueryChange: (String) -> Unit = {},
+    recentSearches: List<String> = emptyList(),
+    onSelectRecentSearch: (String) -> Unit = {},
+    onRemoveRecentSearch: (String) -> Unit = {},
+    onClearRecentSearches: () -> Unit = {},
+    onCommitSearchEntry: (String) -> Unit = {},
+    onCloseSearch: () -> Unit = {},
     isPlaying: Boolean = false,
     isShuffleEnabled: Boolean = false,
     isRepeatEnabled: Boolean = false,
@@ -69,6 +79,11 @@ fun SharyShellScreen(
 ) {
     val isRoomTab = selectedTab == SharyTab.ROOM
 
+    // Системная кнопка «Назад» закрывает режим поиска, если он открыт в Библиотеке
+    BackHandler(enabled = selectedTab == SharyTab.LIBRARY && isSearchActive) {
+        onCloseSearch()
+    }
+
     // Счётчик импульсов для вспышки и лёгкого увеличения векторных волн при действиях пользователя
     var internalReactionCount by remember { mutableIntStateOf(0) }
     var isFirstPlayEmission by remember { mutableStateOf(true) }
@@ -84,8 +99,6 @@ fun SharyShellScreen(
     val combinedReactionTrigger = internalReactionCount + externalReactionTrigger
     val triggerVibeReaction: () -> Unit = { internalReactionCount += 1 }
 
-    // Плавное изменение нижней границы средней серой области:
-    // в Комнате она поднимается над 4 значками музыки, а на остальных окнах опускается слегка за круг "+"
     val middleBottomInset by animateDpAsState(
         targetValue = if (isRoomTab) {
             SharyDimens.MiddleBottomInsetRoom
@@ -109,9 +122,10 @@ fun SharyShellScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.systemBars)
         ) {
-            // 1-я серая область: Верхняя панель с логотипом SHARY слева и значком поиска справа
+            // 1-я серая область: Верхняя панель с вырезом под камеру, логотипом SHARY слева и лупой поиска справа
             SharyTopArea(
                 modifier = Modifier.align(Alignment.TopCenter),
+                isSearchActive = selectedTab == SharyTab.LIBRARY && isSearchActive,
                 onLogoClick = {
                     internalReactionCount += 1
                     onTopLogoClick()
@@ -123,7 +137,7 @@ fun SharyShellScreen(
                 centerContent = topCenterContent
             )
 
-            // 2-я серая область: Средняя полупрозрачная панель с острым правым верхним углом
+            // 2-я серая область: Средняя полупрозрачная матовая панель с острым правым верхним углом
             SharyMiddleArea(
                 modifier = Modifier
                     .fillMaxSize()
@@ -137,6 +151,14 @@ fun SharyShellScreen(
                             songs = songs,
                             currentSongId = currentSongId,
                             favoriteSongIds = favoriteSongIds,
+                            isSearchActive = isSearchActive,
+                            searchQuery = searchQuery,
+                            onSearchQueryChange = onSearchQueryChange,
+                            recentSearches = recentSearches,
+                            onSelectRecentSearch = onSelectRecentSearch,
+                            onRemoveRecentSearch = onRemoveRecentSearch,
+                            onClearRecentSearches = onClearRecentSearches,
+                            onCommitSearchEntry = onCommitSearchEntry,
                             onSongClick = { song ->
                                 internalReactionCount += 1
                                 onSongClick(song)
@@ -180,7 +202,7 @@ fun SharyShellScreen(
                 )
             }
 
-            // 3-я серая область: Нижняя полупрозрачная панель с кругом 94.dp ("+" или Play/Pause)
+            // 3-я серая область: Нижняя полупрозрачная матовая панель с кругом 70.dp ("+" или Play/Pause)
             SharyBottomArea(
                 selectedTab = selectedTab,
                 onTabSelect = onTabSelect,
@@ -196,9 +218,9 @@ fun SharyShellScreen(
     }
 }
 
-// Превью 1: 1-е окно «Библиотека» с добавленными песнями, длительностью, МБ, сердечком и корзиной
+// Превью 1: 1-е окно «Библиотека» в режиме поиска с недавними запросами и сортировкой
 @Preview(
-    name = "SHARY Library With Songs",
+    name = "SHARY Library Search & Recent",
     showBackground = true,
     widthDp = 393,
     heightDp = 851
@@ -206,6 +228,17 @@ fun SharyShellScreen(
 @Composable
 private fun SharyShellLibraryWithSongsPreview() {
     var currentTab by remember { mutableStateOf(SharyTab.LIBRARY) }
+    var searchActive by remember { mutableStateOf(true) }
+    var query by remember { mutableStateOf("") }
+    var recents by remember {
+        mutableStateOf(
+            listOf(
+                "NinjaristicNinja — CHU CHU LOVELY MUNIMUNI",
+                "Midnight Echoes",
+                "Velvet Horizon"
+            )
+        )
+    }
     var sampleSongs by remember {
         mutableStateOf(
             listOf(
@@ -227,6 +260,18 @@ private fun SharyShellLibraryWithSongsPreview() {
             songs = sampleSongs,
             currentSongId = activeSongId,
             favoriteSongIds = favIds,
+            isSearchActive = searchActive,
+            searchQuery = query,
+            onSearchQueryChange = { query = it },
+            recentSearches = recents,
+            onSelectRecentSearch = { query = it },
+            onRemoveRecentSearch = { removed -> recents = recents.filterNot { it == removed } },
+            onClearRecentSearches = { recents = emptyList() },
+            onTopSearchClick = { searchActive = !searchActive },
+            onCloseSearch = {
+                searchActive = false
+                query = ""
+            },
             isPlaying = playing,
             onSongClick = { clicked ->
                 if (activeSongId == clicked.id) {
@@ -247,7 +292,7 @@ private fun SharyShellLibraryWithSongsPreview() {
     }
 }
 
-// Превью 2: Пустая «Библиотека» с центральным значком и стрелкой на кнопку "+"
+// Превью 2: Пустая «Библиотека» со значком и стрелкой к кнопке "+" (без текста)
 @Preview(
     name = "SHARY Empty Library",
     showBackground = true,
@@ -267,7 +312,7 @@ private fun SharyShellEmptyLibraryPreview() {
     }
 }
 
-// Превью 3: 2-е окно «Комната» со значком Play и 4 значками механики музыки
+// Превью 3: 2-е окно «Комната» со значком Play в круге 70.dp и 4 значками механики музыки
 @Preview(
     name = "SHARY Room",
     showBackground = true,

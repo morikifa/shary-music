@@ -23,4 +23,18 @@
     <string name="empty_favorites_title">Нет понравившихся песен</string>
     <string name="empty_favorites_subtitle">Отметь трек сердечком в списке</string>
     <string name="song_size_mb_format">%1$.1f МБ</string>
+    <string name="search_placeholder">Поиск песен...</string>
+    <string name="action_clear_recent">Очистить</string>
+    <string name="action_remove_recent_item">Удалить запись</string>
+    <string name="action_sort_default">Сортировка по умолчанию</string>
+    <string name="action_sort_size_desc">По весу файла (по убыванию)</string>
+    <string name="action_sort_size_asc">По весу файла (по возрастанию)</string>
+    <string name="action_sort_date_desc">По дате добавления (сначала новые)</string>
+    <string name="action_sort_date_asc">По дате добавления (сначала старые)</string>
+    <string name="action_sort_duration_desc">По длительности (сначала длинные)</string>
+    <string name="action_sort_duration_asc">По длительности (сначала короткие)</string>
+    <string name="action_sort_title_asc">По названию (А–Я)</string>
+    <string name="action_sort_title_desc">По названию (Я–А)</string>
+    <string name="action_sort_only_mp3">Только MP3</string>
+    <string name="action_sort_non_mp3">Кроме MP3</string>
 </resources>

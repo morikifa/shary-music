@@ -1,7 +1,14 @@
 package com.example.sharedmusic.design.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +30,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,16 +44,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,21 +71,32 @@ import com.example.sharedmusic.design.theme.SharyThemeTokens
 import com.example.sharedmusic.logic.model.Song
 import java.util.Locale
 
-// Две подвкладки внутри 1-го окна (Библиотека): все загруженные треки и понравившиеся
 private enum class LibraryFilterTab {
     ALL_SONGS,
     FAVORITES
 }
 
+private const val MAX_RECENT_VISIBLE_CHARS = 30
+
 // Содержимое средней области в 1-м окне (Библиотека):
-// - сверху переключатель из 2 вкладок (нота с загрузкой / сердечко);
-// - если список пуст — крупный значок с вопросом/крестиком и стрелкой на кнопку "+" внизу;
-// - список треков с обложкой (или серым лого SHARY), названием, длительностью, весом в МБ, сердечком и корзиной
+// - в обычном режиме сверху 2 подвкладки (все треки / избранное);
+// - при нажатии на поиск обе подвкладки сливаются в единую строку ввода с нереагирующей лупой и кнопкой сортировки справа;
+// - под строкой поиска — до 8 недавних записей (до 30 символов с затуханием, последняя с эффектом пропадания, крестик и «Очистить»);
+// - фильтрация треков по введённым символам в том же порядке + сортировка/фильтрация MP3;
+// - пустое состояние — только значок со стрелкой ниже к кнопке "+" (без текста).
 @Composable
 fun SharyLibraryContent(
     songs: List<Song>,
     currentSongId: String?,
     favoriteSongIds: Set<String>,
+    isSearchActive: Boolean,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    recentSearches: List<String>,
+    onSelectRecentSearch: (String) -> Unit,
+    onRemoveRecentSearch: (String) -> Unit,
+    onClearRecentSearches: () -> Unit,
+    onCommitSearchEntry: (String) -> Unit,
     onSongClick: (Song) -> Unit,
     onToggleFavorite: (Song) -> Unit,
     onDeleteSong: (Song) -> Unit,
@@ -75,11 +104,42 @@ fun SharyLibraryContent(
 ) {
     val surfaces = SharyThemeTokens.surfaces
     var activeFilter by rememberSaveable { mutableStateOf(LibraryFilterTab.ALL_SONGS) }
+    var sortMode by rememberSaveable { mutableStateOf(SongSortMode.DEFAULT) }
 
-    val displayedSongs = remember(songs, favoriteSongIds, activeFilter) {
-        when (activeFilter) {
-            LibraryFilterTab.ALL_SONGS -> songs
-            LibraryFilterTab.FAVORITES -> songs.filter { it.id in favoriteSongIds }
+    val metadataMap = rememberSongsMetadataMap(songs)
+
+    val displayedSongs = remember(
+        songs,
+        favoriteSongIds,
+        activeFilter,
+        isSearchActive,
+        searchQuery,
+        sortMode,
+        metadataMap
+    ) {
+        val baseList = if (isSearchActive) {
+            val query = searchQuery.trim()
+            if (query.isEmpty()) {
+                songs
+            } else {
+                // Оставляем песни, в названиях которых символы идут в данном порядке (подстрока без учёта регистра)
+                songs.filter { song -> song.title.contains(query, ignoreCase = true) }
+            }
+        } else {
+            when (activeFilter) {
+                LibraryFilterTab.ALL_SONGS -> songs
+                LibraryFilterTab.FAVORITES -> songs.filter { it.id in favoriteSongIds }
+            }
+        }
+
+        if (!isSearchActive && sortMode == SongSortMode.DEFAULT) {
+            baseList
+        } else {
+            applySortAndFormatFilter(
+                list = baseList,
+                mode = if (isSearchActive) sortMode else SongSortMode.DEFAULT,
+                metadataMap = metadataMap
+            )
         }
     }
 
@@ -88,89 +148,90 @@ fun SharyLibraryContent(
             .fillMaxSize()
             .padding(horizontal = 4.dp, vertical = 4.dp)
     ) {
-        // Верхний переключатель из 2 подвкладок: [Нота + загрузка] и [Сердечко]
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(SharyDimens.SubTabBarHeight),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            LibrarySubTabButton(
-                label = stringResource(R.string.tab_all_songs),
-                isSelected = activeFilter == LibraryFilterTab.ALL_SONGS,
-                onClick = { activeFilter = LibraryFilterTab.ALL_SONGS },
-                modifier = Modifier.weight(1f)
-            ) { tint ->
-                SharyNoteDownloadedIcon(tint = tint)
-            }
-
-            LibrarySubTabButton(
-                label = stringResource(R.string.tab_favorite_songs),
-                isSelected = activeFilter == LibraryFilterTab.FAVORITES,
-                onClick = { activeFilter = LibraryFilterTab.FAVORITES },
-                modifier = Modifier.weight(1f)
-            ) { tint ->
-                SharyHeartIcon(
-                    filled = activeFilter == LibraryFilterTab.FAVORITES,
-                    tint = tint,
-                    modifier = Modifier.size(SharyDimens.SubTabIconSize)
+        // Верхняя полоса: плавное слияние 2 панелей (все/избранное) в единую поисковую строку
+        AnimatedContent(
+            targetState = isSearchActive,
+            transitionSpec = {
+                fadeIn(animationSpec = tween(200)) togetherWith fadeOut(animationSpec = tween(160))
+            },
+            label = "libraryHeaderMerge"
+        ) { searchMode ->
+            if (searchMode) {
+                MergedSearchHeaderBar(
+                    query = searchQuery,
+                    onQueryChange = onSearchQueryChange,
+                    onSubmitQuery = {
+                        if (searchQuery.isNotBlank()) {
+                            onCommitSearchEntry(searchQuery)
+                        }
+                    },
+                    sortMode = sortMode,
+                    onCycleSortMode = { sortMode = sortMode.next() }
                 )
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(SharyDimens.SubTabBarHeight),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LibrarySubTabButton(
+                        label = stringResource(R.string.tab_all_songs),
+                        isSelected = activeFilter == LibraryFilterTab.ALL_SONGS,
+                        onClick = { activeFilter = LibraryFilterTab.ALL_SONGS },
+                        modifier = Modifier.weight(1f)
+                    ) { tint ->
+                        SharyNoteDownloadedIcon(tint = tint)
+                    }
+
+                    LibrarySubTabButton(
+                        label = stringResource(R.string.tab_favorite_songs),
+                        isSelected = activeFilter == LibraryFilterTab.FAVORITES,
+                        onClick = { activeFilter = LibraryFilterTab.FAVORITES },
+                        modifier = Modifier.weight(1f)
+                    ) { tint ->
+                        SharyHeartIcon(
+                            filled = activeFilter == LibraryFilterTab.FAVORITES,
+                            tint = tint,
+                            modifier = Modifier.size(SharyDimens.SubTabIconSize)
+                        )
+                    }
+                }
             }
+        }
+
+        // Блок последних искавшихся записей (макс. 8, у последней эффект пропадания, до 30 символов с затуханием, крестик и «Очистить»)
+        AnimatedVisibility(
+            visible = isSearchActive && searchQuery.isEmpty() && recentSearches.isNotEmpty(),
+            enter = fadeIn(tween(180)) + expandVertically(tween(200)),
+            exit = fadeOut(tween(140)) + shrinkVertically(tween(160))
+        ) {
+            RecentSearchesSection(
+                entries = recentSearches.take(8),
+                onEntryClick = onSelectRecentSearch,
+                onRemoveEntry = onRemoveRecentSearch,
+                onClearAll = onClearRecentSearches
+            )
         }
 
         Spacer(modifier = Modifier.height(8.dp))
 
         if (displayedSongs.isEmpty()) {
-            // Пустое состояние по центру экрана с указанием вниз на кнопку "+"
-            val nothingInAppAtAll = songs.isEmpty()
-            val showArrowDown = nothingInAppAtAll || activeFilter == LibraryFilterTab.ALL_SONGS
-            val emptyTitle = if (activeFilter == LibraryFilterTab.FAVORITES && !nothingInAppAtAll) {
-                stringResource(R.string.empty_favorites_title)
-            } else {
-                stringResource(R.string.empty_playlist_title)
-            }
-            val emptySubtitle = if (activeFilter == LibraryFilterTab.FAVORITES && !nothingInAppAtAll) {
-                stringResource(R.string.empty_favorites_subtitle)
-            } else {
-                stringResource(R.string.empty_playlist_subtitle)
-            }
-
+            // Только значок об отсутствии треков и опущенная ниже стрелка к кнопке "+" (без текста)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(bottom = 16.dp),
-                contentAlignment = Alignment.Center
+                    .padding(bottom = 14.dp),
+                contentAlignment = Alignment.BottomCenter
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    SharyEmptyPlaylistEmblem(
-                        primaryTint = surfaces.textSecondary,
-                        accentTint = surfaces.navSelectionCircleSelected,
-                        showArrowToPlus = showArrowDown
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = emptyTitle,
-                        color = surfaces.textPrimary.copy(alpha = 0.82f),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = emptySubtitle,
-                        color = surfaces.textSecondary,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center
-                    )
-                }
+                SharyEmptyPlaylistEmblem(
+                    primaryTint = surfaces.textSecondary,
+                    accentTint = surfaces.navSelectionCircleSelected
+                )
             }
         } else {
-            // Плейлист треков с отступом снизу, чтобы последняя песня легко прокручивалась выше круга "+"
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -184,14 +245,342 @@ fun SharyLibraryContent(
                 ) { song ->
                     SharySongRow(
                         song = song,
+                        preloadedMetadata = metadataMap[song.id],
                         isCurrentSong = song.id == currentSongId,
                         isFavorite = song.id in favoriteSongIds,
-                        onRowClick = { onSongClick(song) },
+                        onRowClick = {
+                            if (isSearchActive) {
+                                onCommitSearchEntry(song.title)
+                            }
+                            onSongClick(song)
+                        },
                         onFavoriteClick = { onToggleFavorite(song) },
                         onDeleteClick = { onDeleteSong(song) }
                     )
                 }
             }
+        }
+    }
+}
+
+// Единая слитая поисковая панель: [Поле ввода]  [Нереагирующая лупа]  |  [Кнопка сортировки ⇅]
+@Composable
+private fun MergedSearchHeaderBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onSubmitQuery: () -> Unit,
+    sortMode: SongSortMode,
+    onCycleSortMode: () -> Unit
+) {
+    val surfaces = SharyThemeTokens.surfaces
+    val shape = RoundedCornerShape(SharyDimens.PanelInnerElementRadius)
+    val focusManager = LocalFocusManager.current
+
+    val sortInteraction = remember { MutableInteractionSource() }
+    val isSortPressed by sortInteraction.collectIsPressedAsState()
+    val isSortActive = sortMode != SongSortMode.DEFAULT
+    val sortScale = rememberSharyInteractiveScale(
+        isSelected = isSortActive,
+        isPressed = isSortPressed
+    )
+    val sortCircleColor by animateColorAsState(
+        targetValue = when {
+            isSortActive -> surfaces.navSelectionCircleSelected
+            isSortPressed -> surfaces.navSelectionCirclePressed
+            else -> Color.Transparent
+        },
+        animationSpec = tween(140),
+        label = "sortCircleColor"
+    )
+    val sortTint by animateColorAsState(
+        targetValue = if (isSortActive || isSortPressed) {
+            surfaces.navIconSelected
+        } else {
+            surfaces.navIconInactive
+        },
+        animationSpec = tween(140),
+        label = "sortIconTint"
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(SharyDimens.SubTabBarHeight)
+            .clip(shape)
+            .background(surfaces.songRowFill)
+            .border(
+                width = SharyDimens.GlassBorderWidth,
+                color = surfaces.songRowBorder,
+                shape = shape
+            )
+            .padding(start = 12.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            if (query.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.search_placeholder),
+                    color = surfaces.textSecondary,
+                    fontSize = 14.sp,
+                    maxLines = 1
+                )
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = TextStyle(
+                    color = surfaces.textPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Normal
+                ),
+                cursorBrush = SolidColor(surfaces.textPrimary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(
+                    onSearch = {
+                        onSubmitQuery()
+                        focusManager.clearFocus()
+                    }
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        Spacer(modifier = Modifier.width(6.dp))
+
+        // Нереагирующий декоративный значок лупы справа от поля ввода
+        SharySearchIcon(
+            tint = surfaces.textSecondary,
+            modifier = Modifier.size(19.dp)
+        )
+
+        Spacer(modifier = Modifier.width(6.dp))
+
+        // Разделительная риска перед кнопкой сортировки
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .height(20.dp)
+                .background(surfaces.songRowBorder)
+        )
+
+        Spacer(modifier = Modifier.width(2.dp))
+
+        // Крайний правый значок сортировки и фильтрации
+        val sortDescription = stringResource(sortMode.labelResId)
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .semantics {
+                    contentDescription = sortDescription
+                    role = Role.Button
+                    selected = isSortActive
+                }
+                .drawBehind {
+                    drawCircle(
+                        color = sortCircleColor,
+                        radius = size.minDimension / 2f
+                    )
+                }
+                .clickable(
+                    interactionSource = sortInteraction,
+                    indication = null,
+                    onClick = onCycleSortMode
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    scaleX = sortScale
+                    scaleY = sortScale
+                },
+                contentAlignment = Alignment.Center
+            ) {
+                SharySortModeIcon(
+                    mode = sortMode,
+                    tint = sortTint,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+        }
+    }
+}
+
+// Секция недавних поисков: до 8 маленьких скруглённых прямоугольников, последняя запись плавно пропадает,
+// в каждой максимум 30 символов с эффектом пропадания справа + крестик удаления + снизу «Очистить»
+@Composable
+private fun RecentSearchesSection(
+    entries: List<String>,
+    onEntryClick: (String) -> Unit,
+    onRemoveEntry: (String) -> Unit,
+    onClearAll: () -> Unit
+) {
+    val surfaces = SharyThemeTokens.surfaces
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        entries.forEachIndexed { index, entry ->
+            val isFadingLastItem = index == 7 || (entries.size >= 2 && index == entries.lastIndex)
+            val bottomFadeAlpha = if (index == 7) 0.08f else 0.18f
+
+            RecentSearchChipRow(
+                text = entry,
+                applyBottomFadeOut = isFadingLastItem,
+                bottomFadeMinAlpha = bottomFadeAlpha,
+                onClick = { onEntryClick(entry) },
+                onRemove = { onRemoveEntry(entry) }
+            )
+        }
+
+        // Кнопка «Очистить» под всеми недавними записями
+        val clearInteraction = remember { MutableInteractionSource() }
+        val isClearPressed by clearInteraction.collectIsPressedAsState()
+        val clearScale = rememberSharyInteractiveScale(isSelected = false, isPressed = isClearPressed)
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = stringResource(R.string.action_clear_recent),
+                color = surfaces.textSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .graphicsLayer {
+                        scaleX = clearScale
+                        scaleY = clearScale
+                    }
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(
+                        interactionSource = clearInteraction,
+                        indication = null,
+                        onClick = onClearAll
+                    )
+                    .padding(horizontal = 12.dp, vertical = 3.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecentSearchChipRow(
+    text: String,
+    applyBottomFadeOut: Boolean,
+    bottomFadeMinAlpha: Float,
+    onClick: () -> Unit,
+    onRemove: () -> Unit
+) {
+    val surfaces = SharyThemeTokens.surfaces
+    val chipShape = RoundedCornerShape(6.dp)
+    val needsCharFade = text.length > MAX_RECENT_VISIBLE_CHARS
+    val clippedText = if (needsCharFade) text.take(MAX_RECENT_VISIBLE_CHARS) else text
+
+    val removeInteraction = remember { MutableInteractionSource() }
+    val isRemovePressed by removeInteraction.collectIsPressedAsState()
+    val removeScale = rememberSharyInteractiveScale(isSelected = false, isPressed = isRemovePressed)
+
+    val rowFadeModifier = if (applyBottomFadeOut) {
+        Modifier
+            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+            .drawWithContent {
+                drawContent()
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.88f),
+                        1.0f to Color.Black.copy(alpha = bottomFadeMinAlpha)
+                    ),
+                    blendMode = BlendMode.DstIn
+                )
+            }
+    } else {
+        Modifier
+    }
+
+    Row(
+        modifier = rowFadeModifier
+            .fillMaxWidth()
+            .height(26.dp)
+            .clip(chipShape)
+            .background(surfaces.recentChipFill)
+            .border(
+                width = SharyDimens.GlassBorderWidth,
+                color = surfaces.songRowBorder,
+                shape = chipShape
+            )
+            .clickable(onClick = onClick)
+            .padding(start = 10.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Максимум 30 видимых символов с плавным эффектом пропадания на правом краю, если название длиннее
+        val textFadeModifier = if (needsCharFade) {
+            Modifier
+                .weight(1f)
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            0.0f to Color.Black,
+                            0.66f to Color.Black,
+                            1.0f to Color.Transparent
+                        ),
+                        blendMode = BlendMode.DstIn
+                    )
+                }
+        } else {
+            Modifier.weight(1f)
+        }
+
+        Box(
+            modifier = textFadeModifier,
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Text(
+                text = clippedText,
+                color = surfaces.textPrimary.copy(alpha = 0.86f),
+                fontSize = 12.sp,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip
+            )
+        }
+
+        Spacer(modifier = Modifier.width(4.dp))
+
+        // Маленький крестик удаления отдельной записи
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .semantics {
+                    contentDescription = text
+                    role = Role.Button
+                }
+                .clickable(
+                    interactionSource = removeInteraction,
+                    indication = null,
+                    onClick = onRemove
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            SharySmallCrossIcon(
+                tint = surfaces.textSecondary,
+                modifier = Modifier
+                    .size(12.dp)
+                    .graphicsLayer {
+                        scaleX = removeScale
+                        scaleY = removeScale
+                    }
+            )
         }
     }
 }
@@ -207,6 +596,7 @@ private fun LibrarySubTabButton(
     val surfaces = SharyThemeTokens.surfaces
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val scale = rememberSharyInteractiveScale(isSelected = isSelected, isPressed = isPressed)
     val tabShape = RoundedCornerShape(SharyDimens.PanelInnerElementRadius)
 
     val containerColor by animateColorAsState(
@@ -251,15 +641,22 @@ private fun LibrarySubTabButton(
             ),
         contentAlignment = Alignment.Center
     ) {
-        iconContent(iconTint)
+        Box(
+            modifier = Modifier.graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+            contentAlignment = Alignment.Center
+        ) {
+            iconContent(iconTint)
+        }
     }
 }
 
-// Строка отдельной песни в плейлисте:
-// [Обложка трека или серое лого SHARY]  [Название + Длительность и МБ]  [Сердечко]  [Корзина]
 @Composable
 private fun SharySongRow(
     song: Song,
+    preloadedMetadata: SongExtraMetadata?,
     isCurrentSong: Boolean,
     isFavorite: Boolean,
     onRowClick: () -> Unit,
@@ -267,7 +664,8 @@ private fun SharySongRow(
     onDeleteClick: () -> Unit
 ) {
     val surfaces = SharyThemeTokens.surfaces
-    val metadata by rememberSongExtraMetadata(song)
+    val fallbackMeta by rememberSongExtraMetadata(song)
+    val metadata = preloadedMetadata ?: fallbackMeta
     val rowShape = RoundedCornerShape(SharyDimens.PanelInnerElementRadius)
     val coverShape = RoundedCornerShape(SharyDimens.PanelInnerElementRadius)
 
@@ -307,7 +705,6 @@ private fun SharySongRow(
             .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Обложка песни (если была вшита в файл) или серая заглушка с логотипом SHARY
         Box(
             modifier = Modifier
                 .size(SharyDimens.SongCoverSize)
@@ -334,7 +731,6 @@ private fun SharySongRow(
 
         Spacer(modifier = Modifier.width(10.dp))
 
-        // Название песни + длительность и вес файла в МБ
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.Center
@@ -357,7 +753,6 @@ private fun SharySongRow(
             )
         }
 
-        // Кнопка сердечка: при нажатии окрашивается и добавляет/убирает песню в «Понравившиеся»
         val favoriteLabel = if (isFavorite) {
             stringResource(R.string.action_favorite_remove)
         } else {
@@ -370,6 +765,7 @@ private fun SharySongRow(
         )
         SongRowIconButton(
             label = favoriteLabel,
+            isSelected = isFavorite,
             onClick = onFavoriteClick
         ) {
             SharyHeartIcon(
@@ -379,9 +775,9 @@ private fun SharySongRow(
             )
         }
 
-        // Кнопка корзины: удаляет песню из приложения
         SongRowIconButton(
             label = stringResource(R.string.action_delete_song),
+            isSelected = false,
             onClick = onDeleteClick
         ) {
             SharyTrashIcon(
@@ -395,12 +791,14 @@ private fun SharySongRow(
 @Composable
 private fun SongRowIconButton(
     label: String,
+    isSelected: Boolean,
     onClick: () -> Unit,
     iconContent: @Composable () -> Unit
 ) {
     val surfaces = SharyThemeTokens.surfaces
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val scale = rememberSharyInteractiveScale(isSelected = isSelected, isPressed = isPressed)
 
     val pressCircleColor by animateColorAsState(
         targetValue = if (isPressed) {
@@ -432,8 +830,53 @@ private fun SongRowIconButton(
             ),
         contentAlignment = Alignment.Center
     ) {
-        iconContent()
+        Box(
+            modifier = Modifier.graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+            contentAlignment = Alignment.Center
+        ) {
+            iconContent()
+        }
     }
+}
+
+private fun applySortAndFormatFilter(
+    list: List<Song>,
+    mode: SongSortMode,
+    metadataMap: Map<String, SongExtraMetadata>
+): List<Song> {
+    return when (mode) {
+        SongSortMode.DEFAULT -> list
+        SongSortMode.SIZE_DESC -> list.sortedByDescending { metadataMap[it.id]?.sizeBytes ?: 0L }
+        SongSortMode.SIZE_ASC -> list.sortedBy { metadataMap[it.id]?.sizeBytes ?: 0L }
+        SongSortMode.DATE_DESC -> list.sortedByDescending { metadataMap[it.id]?.addedTimestampMs ?: 0L }
+        SongSortMode.DATE_ASC -> list.sortedBy { metadataMap[it.id]?.addedTimestampMs ?: 0L }
+        SongSortMode.DURATION_DESC -> list.sortedByDescending { metadataMap[it.id]?.durationMs ?: it.durationMs }
+        SongSortMode.DURATION_ASC -> list.sortedBy { metadataMap[it.id]?.durationMs ?: it.durationMs }
+        SongSortMode.TITLE_ASC -> list.sortedBy { it.title.lowercase() }
+        SongSortMode.TITLE_DESC -> list.sortedByDescending { it.title.lowercase() }
+        SongSortMode.ONLY_MP3 -> list.filter {
+            (metadataMap[it.id]?.extension ?: it.uri.path?.substringAfterLast('.', "")?.lowercase()) == "mp3"
+        }
+        SongSortMode.NON_MP3 -> list.filter {
+            val ext = metadataMap[it.id]?.extension ?: it.uri.path?.substringAfterLast('.', "")?.lowercase()
+            !ext.isNullOrBlank() && ext != "mp3"
+        }
+    }
+}
+
+private fun containsCharsInOrder(title: String, query: String): Boolean {
+    if (query.isEmpty()) return true
+    var queryIndex = 0
+    for (ch in title) {
+        if (ch.equals(query[queryIndex], ignoreCase = true)) {
+            queryIndex++
+            if (queryIndex == query.length) return true
+        }
+    }
+    return false
 }
 
 private fun formatSongDuration(durationMs: Long): String {

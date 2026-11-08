@@ -7,10 +7,8 @@ import androidx.compose.ui.unit.dp
 // outerRadius = innerRadius + padding (значит innerRadius = outerRadius - padding)
 object SharyDimens {
 
-    // Вычисляет внешний радиус оболочки по внутреннему радиусу и отступу
     fun outerRadius(innerRadius: Dp, padding: Dp): Dp = innerRadius + padding
 
-    // Вычисляет внутренний радиус вложенного блока по внешнему радиусу и отступу
     fun innerRadius(outerRadius: Dp, padding: Dp): Dp =
         (outerRadius - padding).coerceAtLeast(0.dp)
 
@@ -36,42 +34,45 @@ object SharyDimens {
 
     // Высоты верхней и нижней серых панелей
     val TopAreaHeight: Dp = 60.dp
-    val BottomAreaBarHeight: Dp = 72.dp
+    val BottomAreaBarHeight: Dp = 70.dp
 
-    // Диаметр центрального круга увеличен в 1.8 раза (было 52.dp -> 52 * 1.8 = 93.6.dp -> 94.dp)
-    val AddButtonSize: Dp = 94.dp
-    val BottomNotchInnerRadius: Dp = AddButtonSize / 2 // 47.dp
+    // Небольшой скруглённый вырез сверху по центру 1-й (верхней) панели под камеру и разговорный динамик
+    val TopCameraNotchWidth: Dp = 94.dp
+    val TopCameraNotchDepth: Dp = 9.dp
+    val TopCameraNotchCurveSpan: Dp = 14.dp
+
+    // Диаметр центрального круга добавления песни / воспроизведения = 70.dp
+    val AddButtonSize: Dp = 70.dp
+    val BottomNotchInnerRadius: Dp = AddButtonSize / 2 // 35.dp
     val BottomNotchPadding: Dp = 8.dp
 
-    // Внешний радиус полукруглого выреза: 47.dp + 8.dp = 55.dp
+    // Внешний радиус полукруглого выреза: 35.dp + 8.dp = 43.dp
     val BottomNotchOuterRadius: Dp = outerRadius(
         innerRadius = BottomNotchInnerRadius,
         padding = BottomNotchPadding
     )
 
-    // Смещение центра круга относительно верхней грани нижней панели (-14.dp = на 14.dp выше грани)
-    val BottomNotchCenterOffsetY: Dp = (-14).dp
+    // Смещение центра круга относительно верхней грани нижней панели (-10.dp = на 10.dp выше грани)
+    val BottomNotchCenterOffsetY: Dp = (-10).dp
     val BottomNotchShoulderRadius: Dp = 10.dp
 
-    // На сколько верхняя точка круга выступает над верхней гранью нижней серой панели (47 + 14 = 61.dp)
+    // На сколько верхняя точка круга выступает над верхней гранью нижней серой панели (35 + 10 = 45.dp)
     val CircleProtrusionAboveBar: Dp = BottomNotchInnerRadius - BottomNotchCenterOffsetY
 
     // Ширина центрального проёма между левой и правой парами иконок вкладок
-    val BottomNotchHorizontalSpan: Dp = 90.dp
+    val BottomNotchHorizontalSpan: Dp = 82.dp
 
     // Единое расстояние между соседними значками вкладок (сразу для 1–2 и для 3–4)
-    val BottomNavIconSpacing: Dp = 20.dp
+    val BottomNavIconSpacing: Dp = 22.dp
 
     // Нижняя граница средней серой области от низа экрана:
-    // 1) На остальных окнах (Библиотека, Настройки, Профиль) средняя область опущена так,
-    //    чтобы слегка заходить за верхнюю часть круга (на 19.dp, как на 2-м фото)
-    val MiddleAreaOverlapBehindCircle: Dp = 19.dp
+    // 1) На остальных окнах (Библиотека, Настройки, Профиль) средняя область опущена слегка за круг "+"
+    val MiddleAreaOverlapBehindCircle: Dp = 14.dp
     val MiddleBottomInsetDefault: Dp =
         ScreenOuterMargin + BottomAreaBarHeight + CircleProtrusionAboveBar - MiddleAreaOverlapBehindCircle
 
-    // 2) В Комнате (значок 2) средняя область приподнята над кругом и открывает полосу
-    //    для 4 значков перелистывания и механики музыки (как на 1-м фото)
-    val RoomTransportBandHeight: Dp = 74.dp
+    // 2) В Комнате (значок 2) средняя область приподнята над 4 значками механики музыки
+    val RoomTransportBandHeight: Dp = 68.dp
     val MiddleBottomInsetRoom: Dp =
         ScreenOuterMargin + BottomAreaBarHeight + RoomTransportBandHeight
 
@@ -83,18 +84,22 @@ object SharyDimens {
     val BottomNavTouchTargetSize: Dp = 50.dp
     val BottomNavSelectionCircleSize: Dp = 46.dp
     val BottomNavIconSize: Dp = 26.dp
-    val CenterCircleIconSize: Dp = 40.dp
+    val CenterCircleIconSize: Dp = 30.dp
     val RoomTransportTouchTargetSize: Dp = 48.dp
     val RoomTransportSelectionCircleSize: Dp = 42.dp
     val RoomTransportIconSize: Dp = 24.dp
 
-    // Размеры элементов плейлиста в 1-м окне (Библиотека)
+    // Размеры элементов плейлиста, строки поиска и пустого состояния в 1-м окне
     val SubTabBarHeight: Dp = 44.dp
     val SubTabIconSize: Dp = 22.dp
     val SongCoverSize: Dp = 50.dp
     val SongActionTouchSize: Dp = 40.dp
     val SongActionIconSize: Dp = 20.dp
-    val EmptyStateIconSize: Dp = 112.dp
+    val EmptyStateIconWidth: Dp = 112.dp
+    val EmptyStateIconHeight: Dp = 168.dp
+
+    // Сила размытия фона внутри 3 серых матовых областей
+    val PanelBackdropBlurRadius: Dp = 26.dp
 
     // Толщина тонкой плоской рамки полупрозрачных областей
     val GlassBorderWidth: Dp = 1.dp
