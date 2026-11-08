@@ -6,9 +6,10 @@ import org.json.JSONArray
 private const val PREFS_NAME = "shary_ui_favorites"
 private const val KEY_FAVORITE_IDS = "favorite_song_ids"
 private const val KEY_RECENT_SEARCHES = "recent_search_queries_json"
-const val MAX_RECENT_SEARCH_ENTRIES = 8
 
-// Хранилище избранных треков и последних поисковых запросов (до 8 записей в точном порядке)
+// Лимит недавних поисковых слов — максимум 12 (новые слова заменяют самые старые)
+const val MAX_RECENT_SEARCH_ENTRIES = 12
+
 object FavoriteSongsStore {
 
     fun loadFavoriteIds(context: Context): List<String> {
@@ -52,6 +53,7 @@ object FavoriteSongsStore {
             .apply()
     }
 
+    // Новое слово встаёт вперёд, а при превышении лимита 12 самое старое автоматически вытесняется
     fun recordRecentSearch(current: List<String>, rawEntry: String): List<String> {
         val trimmed = rawEntry.trim()
         if (trimmed.isEmpty()) return current

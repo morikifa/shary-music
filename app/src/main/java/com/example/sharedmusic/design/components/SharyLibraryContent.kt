@@ -12,6 +12,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -62,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sharedmusic.R
+import com.example.sharedmusic.design.navigation.MAX_RECENT_SEARCH_ENTRIES
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyThemeTokens
 import com.example.sharedmusic.logic.model.Song
@@ -74,9 +77,9 @@ private enum class LibraryFilterTab {
 
 private const val MAX_RECENT_VISIBLE_CHARS = 30
 
-// Содержимое средней области в 1-м окне (Библиотека):
-// - плавный и быстрый переход без ежекадрового пересчёта высоты списка;
-// - пустое состояние — увеличенный в 2 раза значок отсутствия треков без стрелки и без текста.
+// Содержимое списка треков в 1-м окне (Библиотека):
+// - при вводе текста в поиске слева от лупы появляются крестик очистки и вертикальная чёрточка;
+// - недавние слова (до 12 шт., новые вытесняют старые) имеют ширину по размеру самого слова с крестиком и складываются «кирпичиками» построчно.
 @Composable
 fun SharyLibraryContent(
     songs: List<Song>,
@@ -140,7 +143,6 @@ fun SharyLibraryContent(
             .fillMaxSize()
             .padding(horizontal = 4.dp, vertical = 4.dp)
     ) {
-        // Быстрое переключение между 2 вкладками и строкой поиска (фиксированная высота 44.dp — 0 лишних пересчётов макета)
         Crossfade(
             targetState = isSearchActive,
             animationSpec = tween(durationMillis = 140),
@@ -191,10 +193,10 @@ fun SharyLibraryContent(
             }
         }
 
-        // Блок недавних записей без покадрового expandVertically (чтобы LazyColumn не пересчитывал высоту 20 раз подряд)
+        // Недавние поиски «кирпичиками» (до 12 слов, размер равен слову + крестик)
         if (isSearchActive && searchQuery.isEmpty() && recentSearches.isNotEmpty()) {
             RecentSearchesSection(
-                entries = recentSearches.take(8),
+                entries = recentSearches.take(MAX_RECENT_SEARCH_ENTRIES),
                 onEntryClick = onSelectRecentSearch,
                 onRemoveEntry = onRemoveRecentSearch,
                 onClearAll = onClearRecentSearches
@@ -204,7 +206,6 @@ fun SharyLibraryContent(
         Spacer(modifier = Modifier.height(8.dp))
 
         if (displayedSongs.isEmpty()) {
-            // Крупный (в 2 раза увеличенный) значок того, что треков нет — по центру, без стрелки и без текста
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -242,7 +243,9 @@ fun SharyLibraryContent(
                         isFavorite = song.id in favoriteSongIds,
                         onRowClick = {
                             if (isSearchActive) {
-                                onCommitSearchEntry(song.title)
+                                onCommitSearchEntry(
+                                    if (searchQuery.isNotBlank()) searchQuery.trim() else song.title
+                                )
                             }
                             onSongClick(song)
                         },
@@ -255,6 +258,7 @@ fun SharyLibraryContent(
     }
 }
 
+// Единая поисковая строка: при наборе текста слева от лупы появляются крестик очистки и вертикальная чёрточка
 @Composable
 private fun MergedSearchHeaderBar(
     query: String,
@@ -266,6 +270,13 @@ private fun MergedSearchHeaderBar(
     val surfaces = SharyThemeTokens.surfaces
     val shape = RoundedCornerShape(SharyDimens.PanelInnerElementRadius)
     val focusManager = LocalFocusManager.current
+
+    val clearInteraction = remember { MutableInteractionSource() }
+    val isClearPressed by clearInteraction.collectIsPressedAsState()
+    val clearScaleState = rememberSharyInteractiveScaleState(
+        isSelected = false,
+        isPressed = isClearPressed
+    )
 
     val sortInteraction = remember { MutableInteractionSource() }
     val isSortPressed by sortInteraction.collectIsPressedAsState()
@@ -340,9 +351,55 @@ private fun MergedSearchHeaderBar(
             )
         }
 
+        // При вводе символов слева от значка поиска появляются крестик удаления текста и вертикальная чёрточка
+        if (query.isNotEmpty()) {
+            Spacer(modifier = Modifier.width(4.dp))
+
+            val clearTextDesc = stringResource(R.string.action_clear_search_text)
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .semantics {
+                        contentDescription = clearTextDesc
+                        role = Role.Button
+                    }
+                    .clickable(
+                        interactionSource = clearInteraction,
+                        indication = null,
+                        onClick = {
+                            if (query.isNotBlank()) {
+                                onSubmitQuery()
+                            }
+                            onQueryChange("")
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                SharySmallCrossIcon(
+                    tint = surfaces.textSecondary,
+                    modifier = Modifier
+                        .size(15.dp)
+                        .graphicsLayer {
+                            val s = clearScaleState.value
+                            scaleX = s
+                            scaleY = s
+                        }
+                )
+            }
+
+            Spacer(modifier = Modifier.width(4.dp))
+
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(20.dp)
+                    .background(surfaces.textSecondary.copy(alpha = 0.42f))
+            )
+        }
+
         Spacer(modifier = Modifier.width(6.dp))
 
-        // Нереагирующий декоративный значок лупы справа от поля ввода
+        // Нереагирующий декоративный значок лупы
         SharySearchIcon(
             tint = surfaces.textSecondary,
             modifier = Modifier.size(19.dp)
@@ -354,7 +411,7 @@ private fun MergedSearchHeaderBar(
             modifier = Modifier
                 .width(1.dp)
                 .height(20.dp)
-                .background(surfaces.songRowBorder)
+                .background(surfaces.textSecondary.copy(alpha = 0.42f))
         )
 
         Spacer(modifier = Modifier.width(2.dp))
@@ -399,6 +456,9 @@ private fun MergedSearchHeaderBar(
     }
 }
 
+// Секция недавних слов «кирпичиками» (FlowRow): каждый прямоугольник равен по ширине слову + крестику,
+// слова укладываются сначала в одну линию, затем переносятся на следующую (лимит 12 слов)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RecentSearchesSection(
     entries: List<String>,
@@ -411,20 +471,21 @@ private fun RecentSearchesSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        entries.forEachIndexed { index, entry ->
-            val isFadingLastItem = index == 7 || (entries.size >= 2 && index == entries.lastIndex)
-            val bottomFadeAlpha = if (index == 7) 0.08f else 0.18f
-
-            RecentSearchChipRow(
-                text = entry,
-                applyBottomFadeOut = isFadingLastItem,
-                bottomFadeMinAlpha = bottomFadeAlpha,
-                onClick = { onEntryClick(entry) },
-                onRemove = { onRemoveEntry(entry) }
-            )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            entries.forEach { entry ->
+                RecentSearchBrickChip(
+                    text = entry,
+                    onClick = { onEntryClick(entry) },
+                    onRemove = { onRemoveEntry(entry) }
+                )
+            }
         }
 
         val clearInteraction = remember { MutableInteractionSource() }
@@ -463,11 +524,10 @@ private fun RecentSearchesSection(
     }
 }
 
+// Отдельный «кирпичик» недавнего слова: компактный скруглённый прямоугольник строго по ширине слова с крестиком на конце
 @Composable
-private fun RecentSearchChipRow(
+private fun RecentSearchBrickChip(
     text: String,
-    applyBottomFadeOut: Boolean,
-    bottomFadeMinAlpha: Float,
     onClick: () -> Unit,
     onRemove: () -> Unit
 ) {
@@ -483,15 +543,16 @@ private fun RecentSearchChipRow(
         isPressed = isRemovePressed
     )
 
-    val rowFadeModifier = if (applyBottomFadeOut) {
+    val textFadeModifier = if (needsCharFade) {
         Modifier
             .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
             .drawWithContent {
                 drawContent()
                 drawRect(
-                    brush = Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.88f),
-                        1.0f to Color.Black.copy(alpha = bottomFadeMinAlpha)
+                    brush = Brush.horizontalGradient(
+                        0.0f to Color.Black,
+                        0.70f to Color.Black,
+                        1.0f to Color.Transparent
                     ),
                     blendMode = BlendMode.DstIn
                 )
@@ -501,9 +562,8 @@ private fun RecentSearchChipRow(
     }
 
     Row(
-        modifier = rowFadeModifier
-            .fillMaxWidth()
-            .height(26.dp)
+        modifier = Modifier
+            .height(27.dp)
             .clip(chipShape)
             .background(surfaces.recentChipFill)
             .border(
@@ -512,35 +572,16 @@ private fun RecentSearchChipRow(
                 shape = chipShape
             )
             .clickable(onClick = onClick)
-            .padding(start = 10.dp, end = 4.dp),
+            .padding(start = 9.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val textFadeModifier = if (needsCharFade) {
-            Modifier
-                .weight(1f)
-                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            0.0f to Color.Black,
-                            0.66f to Color.Black,
-                            1.0f to Color.Transparent
-                        ),
-                        blendMode = BlendMode.DstIn
-                    )
-                }
-        } else {
-            Modifier.weight(1f)
-        }
-
         Box(
             modifier = textFadeModifier,
             contentAlignment = Alignment.CenterStart
         ) {
             Text(
                 text = clippedText,
-                color = surfaces.textPrimary.copy(alpha = 0.86f),
+                color = surfaces.textPrimary.copy(alpha = 0.88f),
                 fontSize = 12.sp,
                 maxLines = 1,
                 softWrap = false,
@@ -548,11 +589,11 @@ private fun RecentSearchChipRow(
             )
         }
 
-        Spacer(modifier = Modifier.width(4.dp))
+        Spacer(modifier = Modifier.width(3.dp))
 
         Box(
             modifier = Modifier
-                .size(22.dp)
+                .size(20.dp)
                 .semantics {
                     contentDescription = text
                     role = Role.Button
@@ -567,7 +608,7 @@ private fun RecentSearchChipRow(
             SharySmallCrossIcon(
                 tint = surfaces.textSecondary,
                 modifier = Modifier
-                    .size(12.dp)
+                    .size(11.dp)
                     .graphicsLayer {
                         val s = removeScaleState.value
                         scaleX = s
@@ -663,7 +704,6 @@ private fun SharySongRow(
     onDeleteClick: () -> Unit
 ) {
     val surfaces = SharyThemeTokens.surfaces
-    // Не создаём лишние корутины produceState, если метаданные уже загружены в общей карте
     val metadata = preloadedMetadata ?: rememberSongExtraMetadata(song).value
     val rowShape = RoundedCornerShape(SharyDimens.PanelInnerElementRadius)
     val coverShape = RoundedCornerShape(SharyDimens.PanelInnerElementRadius)
@@ -884,7 +924,7 @@ private fun containsCharsInOrder(title: String, query: String): Boolean {
     return false
 }
 
-private fun formatSongDuration(durationMs: Long): String {
+internal fun formatSongDuration(durationMs: Long): String {
     if (durationMs <= 0L) return "0:00"
     val totalSeconds = (durationMs / 1_000L).coerceAtLeast(0L)
     val minutes = totalSeconds / 60L

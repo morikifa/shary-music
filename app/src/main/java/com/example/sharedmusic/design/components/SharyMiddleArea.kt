@@ -1,6 +1,7 @@
 package com.example.sharedmusic.design.components
 
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +17,7 @@ import com.example.sharedmusic.design.theme.SharyThemeTokens
 fun SharyMiddleArea(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = SharyDimens.PanelOuterRadius,
+    contentPadding: PaddingValues = PaddingValues(SharyDimens.PanelInnerPadding),
     content: @Composable BoxScope.() -> Unit = {}
 ) {
     val surfaces = SharyThemeTokens.surfaces
@@ -35,6 +37,7 @@ fun SharyMiddleArea(
         shape = shape,
         fillColor = surfaces.middleFill,
         borderColor = surfaces.middleBorder,
+        contentPadding = contentPadding,
         content = content
     )
 }

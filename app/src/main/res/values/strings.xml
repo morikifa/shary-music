@@ -10,7 +10,7 @@
     <string name="action_shuffle">Случайный порядок</string>
     <string name="action_previous">Предыдущий трек</string>
     <string name="action_next">Следующий трек</string>
-    <string name="action_repeat">Повтор</string>
+    <string name="action_repeat">Цикличность песни</string>
     <string name="action_app_logo">Логотип SHARY</string>
     <string name="action_search">Поиск</string>
     <string name="tab_all_songs">Добавленные песни</string>
@@ -24,8 +24,11 @@
     <string name="empty_favorites_subtitle">Отметь трек сердечком в списке</string>
     <string name="song_size_mb_format">%1$.1f МБ</string>
     <string name="search_placeholder">Поиск песен...</string>
+    <string name="action_clear_search_text">Очистить текст поиска</string>
     <string name="action_clear_recent">Очистить</string>
     <string name="action_remove_recent_item">Удалить запись</string>
+    <string name="action_collapse_player">Вернуться к списку песен</string>
+    <string name="player_timeline_description">Полоса перемотки трека</string>
     <string name="action_sort_default">Сортировка по умолчанию</string>
     <string name="action_sort_size_desc">По весу файла (по убыванию)</string>
     <string name="action_sort_size_asc">По весу файла (по возрастанию)</string>
