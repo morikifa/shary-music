@@ -11,4 +11,16 @@
     <string name="action_previous">Предыдущий трек</string>
     <string name="action_next">Следующий трек</string>
     <string name="action_repeat">Повтор</string>
+    <string name="action_app_logo">Логотип SHARY</string>
+    <string name="action_search">Поиск</string>
+    <string name="tab_all_songs">Добавленные песни</string>
+    <string name="tab_favorite_songs">Понравившиеся</string>
+    <string name="action_favorite_add">Добавить в понравившиеся</string>
+    <string name="action_favorite_remove">Убрать из понравившихся</string>
+    <string name="action_delete_song">Удалить песню</string>
+    <string name="empty_playlist_title">Здесь пока нет песен</string>
+    <string name="empty_playlist_subtitle">Нажми + внизу, чтобы добавить треки</string>
+    <string name="empty_favorites_title">Нет понравившихся песен</string>
+    <string name="empty_favorites_subtitle">Отметь трек сердечком в списке</string>
+    <string name="song_size_mb_format">%1$.1f МБ</string>
 </resources>

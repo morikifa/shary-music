@@ -1,5 +1,6 @@
 package com.example.sharedmusic.design.screens
 
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -25,27 +26,37 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.sharedmusic.design.components.SharyBackgroundArea
 import com.example.sharedmusic.design.components.SharyBottomArea
+import com.example.sharedmusic.design.components.SharyLibraryContent
 import com.example.sharedmusic.design.components.SharyMiddleArea
 import com.example.sharedmusic.design.components.SharyRoomTransportRow
 import com.example.sharedmusic.design.components.SharyTopArea
 import com.example.sharedmusic.design.navigation.SharyTab
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyTheme
+import com.example.sharedmusic.logic.model.Song
 
 // Сборка главного каркаса SHARY:
 // - Задний план с зацикленной векторной анимацией волн позади 1-й (верхней) и 2-й (средней) областей;
-// - На вкладке 2 (Комната): в круге значок Play/Pause, а между средней и нижней серыми областями — 4 значка механики музыки;
-// - На остальных вкладках: в круге "+", а средняя серая область опущена слегка за верхнюю кромку круга.
+// - В верхней панели: слева логотип SHARY, справа лупа поиска (нажатие даёт импульс волнам);
+// - В 1-м окне (Библиотека): двухвкладочный плейлист всех и понравившихся песен с обложками, МБ, временем, лайком и удалением;
+// - Во 2-м окне (Комната): в круге значок Play/Pause, а между средней и нижней серыми областями — 4 значка механики музыки.
 @Composable
 fun SharyShellScreen(
     selectedTab: SharyTab,
     onTabSelect: (SharyTab) -> Unit,
     onAddSongsClick: () -> Unit,
     modifier: Modifier = Modifier,
+    songs: List<Song> = emptyList(),
+    currentSongId: String? = null,
+    favoriteSongIds: Set<String> = emptySet(),
     isPlaying: Boolean = false,
     isShuffleEnabled: Boolean = false,
     isRepeatEnabled: Boolean = false,
     externalReactionTrigger: Int = 0,
+    onTopLogoClick: () -> Unit = {},
+    onTopSearchClick: () -> Unit = {},
+    onSongClick: (Song) -> Unit = {},
+    onDeleteSong: (Song) -> Unit = {},
     onPlayPauseClick: () -> Unit = {},
     onPreviousClick: () -> Unit = {},
     onNextClick: () -> Unit = {},
@@ -53,7 +64,7 @@ fun SharyShellScreen(
     onRepeatClick: () -> Unit = {},
     onSeekToMs: (Long) -> Unit = {},
     onToggleFavoriteSong: (String) -> Unit = {},
-    topContent: @Composable BoxScope.() -> Unit = {},
+    topCenterContent: @Composable BoxScope.() -> Unit = {},
     middleContent: @Composable BoxScope.(triggerVibeReaction: () -> Unit) -> Unit = {}
 ) {
     val isRoomTab = selectedTab == SharyTab.ROOM
@@ -62,12 +73,11 @@ fun SharyShellScreen(
     var internalReactionCount by remember { mutableIntStateOf(0) }
     var isFirstPlayEmission by remember { mutableStateOf(true) }
 
-    // Если состояние воспроизведения изменилось (в том числе по синхронизации в комнате), даём импульс волнам
     LaunchedEffect(isPlaying) {
         if (isFirstPlayEmission) {
             isFirstPlayEmission = false
         } else {
-            internalReactionCount++
+            internalReactionCount += 1
         }
     }
 
@@ -99,14 +109,21 @@ fun SharyShellScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.systemBars)
         ) {
-            // 1-я серая область: Верхняя полупрозрачная панель
+            // 1-я серая область: Верхняя панель с логотипом SHARY слева и значком поиска справа
             SharyTopArea(
                 modifier = Modifier.align(Alignment.TopCenter),
-                content = topContent
+                onLogoClick = {
+                    internalReactionCount += 1
+                    onTopLogoClick()
+                },
+                onSearchClick = {
+                    internalReactionCount += 1
+                    onTopSearchClick()
+                },
+                centerContent = topCenterContent
             )
 
-            // 2-я серая область: Средняя полупрозрачная панель с острым правым верхним углом.
-            // Рисуется слоем ниже нижней панели, чтобы на обычных окнах её нижний край аккуратно заходил за круг "+"
+            // 2-я серая область: Средняя полупрозрачная панель с острым правым верхним углом
             SharyMiddleArea(
                 modifier = Modifier
                     .fillMaxSize()
@@ -114,7 +131,26 @@ fun SharyShellScreen(
                         top = middleTopInset,
                         bottom = middleBottomInset
                     ),
-                content = { middleContent(triggerVibeReaction) }
+                content = {
+                    if (selectedTab == SharyTab.LIBRARY) {
+                        SharyLibraryContent(
+                            songs = songs,
+                            currentSongId = currentSongId,
+                            favoriteSongIds = favoriteSongIds,
+                            onSongClick = { song ->
+                                internalReactionCount += 1
+                                onSongClick(song)
+                            },
+                            onToggleFavorite = { song ->
+                                internalReactionCount += 1
+                                onToggleFavoriteSong(song.id)
+                            },
+                            onDeleteSong = onDeleteSong
+                        )
+                    } else {
+                        middleContent(triggerVibeReaction)
+                    }
+                }
             )
 
             // Полоса из 4 значков перелистывания и механики музыки между средней и нижней областями (в Комнате)
@@ -133,11 +169,11 @@ fun SharyShellScreen(
                     isRepeatEnabled = isRepeatEnabled,
                     onShuffleClick = onShuffleClick,
                     onPreviousClick = {
-                        internalReactionCount++
+                        internalReactionCount += 1
                         onPreviousClick()
                     },
                     onNextClick = {
-                        internalReactionCount++
+                        internalReactionCount += 1
                         onNextClick()
                     },
                     onRepeatClick = onRepeatClick
@@ -150,7 +186,7 @@ fun SharyShellScreen(
                 onTabSelect = onTabSelect,
                 onAddSongsClick = onAddSongsClick,
                 onPlayPauseClick = {
-                    internalReactionCount++
+                    internalReactionCount += 1
                     onPlayPauseClick()
                 },
                 isPlaying = isPlaying,
@@ -160,38 +196,80 @@ fun SharyShellScreen(
     }
 }
 
-// Превью 1: Вкладка «Библиотека» — круг 1.8x со знаком "+", средняя область опущена слегка за круг (как на 2-м фото)
+// Превью 1: 1-е окно «Библиотека» с добавленными песнями, длительностью, МБ, сердечком и корзиной
 @Preview(
-    name = "SHARY Library (Middle Behind + Circle)",
+    name = "SHARY Library With Songs",
     showBackground = true,
     widthDp = 393,
     heightDp = 851
 )
 @Composable
-private fun SharyShellLibraryPreview() {
+private fun SharyShellLibraryWithSongsPreview() {
     var currentTab by remember { mutableStateOf(SharyTab.LIBRARY) }
-    var playing by remember { mutableStateOf(false) }
-    var shuffle by remember { mutableStateOf(false) }
-    var repeat by remember { mutableStateOf(false) }
+    var sampleSongs by remember {
+        mutableStateOf(
+            listOf(
+                Song("1", "NinjaristicNinja — CHU CHU LOVELY", Uri.EMPTY, 205_000L),
+                Song("2", "Midnight Echoes", Uri.EMPTY, 178_000L),
+                Song("3", "Velvet Horizon", Uri.EMPTY, 242_000L)
+            )
+        )
+    }
+    var favIds by remember { mutableStateOf(setOf("1")) }
+    var activeSongId by remember { mutableStateOf<String?>("1") }
+    var playing by remember { mutableStateOf(true) }
 
     SharyTheme(darkTheme = true) {
         SharyShellScreen(
             selectedTab = currentTab,
             onTabSelect = { currentTab = it },
             onAddSongsClick = {},
+            songs = sampleSongs,
+            currentSongId = activeSongId,
+            favoriteSongIds = favIds,
             isPlaying = playing,
-            isShuffleEnabled = shuffle,
-            isRepeatEnabled = repeat,
-            onPlayPauseClick = { playing = !playing },
-            onShuffleClick = { shuffle = !shuffle },
-            onRepeatClick = { repeat = !repeat }
+            onSongClick = { clicked ->
+                if (activeSongId == clicked.id) {
+                    playing = !playing
+                } else {
+                    activeSongId = clicked.id
+                    playing = true
+                }
+            },
+            onToggleFavoriteSong = { id ->
+                favIds = if (id in favIds) favIds - id else favIds + id
+            },
+            onDeleteSong = { removed ->
+                sampleSongs = sampleSongs.filterNot { it.id == removed.id }
+            },
+            onPlayPauseClick = { playing = !playing }
         )
     }
 }
 
-// Превью 2: Вкладка 2 «Комната» — значок Play и 4 значка перелистывания/механики между средней и нижней областями (как на 1-м фото)
+// Превью 2: Пустая «Библиотека» с центральным значком и стрелкой на кнопку "+"
 @Preview(
-    name = "SHARY Room (Play + 4 Transport Icons)",
+    name = "SHARY Empty Library",
+    showBackground = true,
+    widthDp = 393,
+    heightDp = 851
+)
+@Composable
+private fun SharyShellEmptyLibraryPreview() {
+    var currentTab by remember { mutableStateOf(SharyTab.LIBRARY) }
+
+    SharyTheme(darkTheme = true) {
+        SharyShellScreen(
+            selectedTab = currentTab,
+            onTabSelect = { currentTab = it },
+            onAddSongsClick = {}
+        )
+    }
+}
+
+// Превью 3: 2-е окно «Комната» со значком Play и 4 значками механики музыки
+@Preview(
+    name = "SHARY Room",
     showBackground = true,
     widthDp = 393,
     heightDp = 851
@@ -214,29 +292,6 @@ private fun SharyShellRoomPreview() {
             onPlayPauseClick = { playing = !playing },
             onShuffleClick = { shuffle = !shuffle },
             onRepeatClick = { repeat = !repeat }
-        )
-    }
-}
-
-// Превью 3: Светлая тема (вкладка «Комната» в режиме активного воспроизведения)
-@Preview(
-    name = "SHARY Room Light Playing",
-    showBackground = true,
-    widthDp = 393,
-    heightDp = 851
-)
-@Composable
-private fun SharyShellLightRoomPreview() {
-    var currentTab by remember { mutableStateOf(SharyTab.ROOM) }
-    var playing by remember { mutableStateOf(true) }
-
-    SharyTheme(darkTheme = false) {
-        SharyShellScreen(
-            selectedTab = currentTab,
-            onTabSelect = { currentTab = it },
-            onAddSongsClick = {},
-            isPlaying = playing,
-            onPlayPauseClick = { playing = !playing }
         )
     }
 }

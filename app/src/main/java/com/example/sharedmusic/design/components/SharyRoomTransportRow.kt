@@ -2,7 +2,6 @@ package com.example.sharedmusic.design.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -15,13 +14,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -33,8 +31,7 @@ import com.example.sharedmusic.R
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyThemeTokens
 
-// Полоса из 4 значков перелистывания и механики музыки для вкладки «Комната» (между средней и нижней областями):
-// [Перемешивание]  [Предыдущий]    (Центральный круг Play)    [Следующий]  [Повтор]
+// Полоса из 4 значков перелистывания и механики музыки для вкладки «Комната» (между средней и нижней областями)
 @Composable
 fun SharyRoomTransportRow(
     isShuffleEnabled: Boolean,
@@ -45,8 +42,6 @@ fun SharyRoomTransportRow(
     onRepeatClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val surfaces = SharyThemeTokens.surfaces
-
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -54,10 +49,12 @@ fun SharyRoomTransportRow(
             .height(SharyDimens.RoomTransportBandHeight),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Левая пара значков: Перемешивание (Shuffle) и Предыдущий трек (|◀)
         Row(
             modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            horizontalArrangement = Arrangement.spacedBy(
+                SharyDimens.BottomNavIconSpacing,
+                Alignment.CenterHorizontally
+            ),
             verticalAlignment = Alignment.CenterVertically
         ) {
             RoomTransportButton(
@@ -79,13 +76,14 @@ fun SharyRoomTransportRow(
             }
         }
 
-        // Окно под центральный круг воспроизведения (94.dp + аккуратный боковой зазор)
         Spacer(modifier = Modifier.width(SharyDimens.BottomNotchHorizontalSpan))
 
-        // Правая пара значков: Следующий трек (▶|) и Повтор (Repeat)
         Row(
             modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            horizontalArrangement = Arrangement.spacedBy(
+                SharyDimens.BottomNavIconSpacing,
+                Alignment.CenterHorizontally
+            ),
             verticalAlignment = Alignment.CenterVertically
         ) {
             RoomTransportButton(
@@ -109,7 +107,6 @@ fun SharyRoomTransportRow(
     }
 }
 
-// Отдельная кнопка перелистывания / механики с полупрозрачным кругом Cherry при нажатии или активном режиме
 @Composable
 private fun RoomTransportButton(
     label: String,
@@ -141,6 +138,8 @@ private fun RoomTransportButton(
         label = "roomTransportTint"
     )
 
+    val targetDiameter = SharyDimens.RoomTransportSelectionCircleSize
+
     Box(
         modifier = Modifier
             .size(SharyDimens.RoomTransportTouchTargetSize)
@@ -149,6 +148,14 @@ private fun RoomTransportButton(
                 role = Role.Button
                 selected = isToggled
             }
+            .drawBehind {
+                val maxRadius = size.minDimension / 2f
+                val desiredRadius = (targetDiameter.toPx() / 2f).coerceAtMost(maxRadius)
+                drawCircle(
+                    color = circleColor,
+                    radius = desiredRadius
+                )
+            }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -156,14 +163,6 @@ private fun RoomTransportButton(
             ),
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(SharyDimens.RoomTransportSelectionCircleSize)
-                .clip(CircleShape)
-                .background(circleColor),
-            contentAlignment = Alignment.Center
-        ) {
-            iconContent(iconTint)
-        }
+        iconContent(iconTint)
     }
 }
