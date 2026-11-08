@@ -1,5 +1,6 @@
 package com.example.sharedmusic.design.components
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -8,10 +9,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -46,100 +44,126 @@ import com.example.sharedmusic.R
 import com.example.sharedmusic.design.navigation.SharyTab
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyThemeTokens
+import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.min
 import kotlin.math.sqrt
 
-// Область 4 (из 4): Нижняя полупрозрачная панель навигации с увеличенным вырезом под круг «+»,
-// четырьмя значками переключения вкладок и центральной круглой кнопкой добавления песен
+// Область 4 (из 4): Нижняя полупрозрачная панель навигации с увеличенным в 1.8 раза центральным кругом (94.dp).
+// На вкладке 2 (Комната) круг показывает значок воспроизведения/паузы, на остальных окнах — значок "+".
 @Composable
 fun SharyBottomArea(
     selectedTab: SharyTab,
     onTabSelect: (SharyTab) -> Unit,
     onAddSongsClick: () -> Unit,
+    onPlayPauseClick: () -> Unit = {},
+    isPlaying: Boolean = false,
     modifier: Modifier = Modifier,
-    outerMargin: PaddingValues = PaddingValues(
-        start = SharyDimens.ScreenOuterMargin,
-        top = 0.dp,
-        end = SharyDimens.ScreenOuterMargin,
-        bottom = SharyDimens.ScreenOuterMargin
-    )
+    barHeight: Dp = SharyDimens.BottomAreaBarHeight,
+    outerCornerRadius: Dp = SharyDimens.PanelOuterRadius,
+    addButtonSize: Dp = SharyDimens.AddButtonSize,
+    cutoutOuterRadius: Dp = SharyDimens.BottomNotchOuterRadius,
+    cutoutShoulderRadius: Dp = SharyDimens.BottomNotchShoulderRadius,
+    cutoutCenterOffsetY: Dp = SharyDimens.BottomNotchCenterOffsetY
 ) {
     val surfaces = SharyThemeTokens.surfaces
+    val isRoomTab = selectedTab == SharyTab.ROOM
 
-    // Форма нижней серой области с умеренным скруглением (16.dp) и увеличенным вырезом (радиус 34.dp)
-    val bottomDockShape = BottomDockNotchShape(
-        topCornerRadius = SharyDimens.PanelOuterRadius,
-        bottomCornerRadius = SharyDimens.PanelOuterRadius,
-        cutoutOuterRadius = SharyDimens.BottomNotchOuterRadius,
-        shoulderRadius = SharyDimens.BottomNotchShoulderRadius,
-        cutoutCenterOffsetY = SharyDimens.BottomNotchCenterOffsetY
+    // На сколько верхняя кромка круга выступает над верхней гранью нижней серой панели
+    val circleProtrusionAboveBar = (addButtonSize / 2) - cutoutCenterOffsetY
+    val totalWrapperHeight = barHeight + circleProtrusionAboveBar
+
+    val dockShape = remember(
+        outerCornerRadius,
+        cutoutOuterRadius,
+        cutoutShoulderRadius,
+        cutoutCenterOffsetY
+    ) {
+        BottomDockNotchShape(
+            cornerRadius = outerCornerRadius,
+            cutoutRadius = cutoutOuterRadius,
+            shoulderRadius = cutoutShoulderRadius,
+            cutoutCenterOffsetY = cutoutCenterOffsetY
+        )
+    }
+
+    val centerInteraction = remember { MutableInteractionSource() }
+    val isCenterPressed by centerInteraction.collectIsPressedAsState()
+    val centerContainerColor by animateColorAsState(
+        targetValue = if (isCenterPressed) {
+            surfaces.addCircleContainerPressed
+        } else {
+            surfaces.addCircleContainer
+        },
+        animationSpec = tween(durationMillis = 140),
+        label = "centerActionCircleColor"
     )
 
-    // Общая высота контейнера включает верхнюю половину круга «+», выступающую над панелью на 26.dp
-    val totalWrapperHeight = SharyDimens.BottomAreaBarHeight + SharyDimens.BottomNotchInnerRadius
-
-    // Ширина свободного окна между левой и правой парами иконок под центральный вырез
-    val centerCutoutSpan = (SharyDimens.BottomNotchOuterRadius + SharyDimens.BottomNotchShoulderRadius) * 2
+    val centerActionLabel = when {
+        !isRoomTab -> stringResource(R.string.action_add_songs)
+        isPlaying -> stringResource(R.string.action_pause)
+        else -> stringResource(R.string.action_play)
+    }
 
     Box(
         modifier = modifier
-            .padding(outerMargin)
+            .padding(
+                start = SharyDimens.ScreenOuterMargin,
+                end = SharyDimens.ScreenOuterMargin,
+                bottom = SharyDimens.ScreenOuterMargin
+            )
             .fillMaxWidth()
             .height(totalWrapperHeight)
     ) {
-        // Сама полупрозрачная серая панель навигации в нижней части контейнера
+        // Реально полупрозрачная серая панель с концентрическим вырезом под круг 94.dp
         OneUiGlassBox(
-            shape = bottomDockShape,
-            fillColor = surfaces.barFill,
-            borderColor = surfaces.barBorder,
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(SharyDimens.BottomAreaBarHeight)
+                .height(barHeight),
+            shape = dockShape,
+            backgroundColor = surfaces.barFill,
+            borderColor = surfaces.barBorder
         ) {
             Row(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Левое крыло: Библиотека и Комната
+                // Левые 2 вкладки: Библиотека и Комната
                 Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
+                    modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SharyBottomTabItem(
+                    BottomTabItem(
                         tab = SharyTab.LIBRARY,
                         isSelected = selectedTab == SharyTab.LIBRARY,
                         onClick = { onTabSelect(SharyTab.LIBRARY) }
                     )
-                    SharyBottomTabItem(
+                    BottomTabItem(
                         tab = SharyTab.ROOM,
                         isSelected = selectedTab == SharyTab.ROOM,
                         onClick = { onTabSelect(SharyTab.ROOM) }
                     )
                 }
 
-                // Пространство под центральный полукруглый вырез и кнопку «+»
-                Spacer(modifier = Modifier.width(centerCutoutSpan))
+                // Свободный проём под центральный круг и концентрический вырез
+                Spacer(modifier = Modifier.width(SharyDimens.BottomNotchHorizontalSpan))
 
-                // Правое крыло: Настройки и Профиль
+                // Правые 2 вкладки: Настройки и Профиль
                 Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
+                    modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SharyBottomTabItem(
+                    BottomTabItem(
                         tab = SharyTab.SETTINGS,
                         isSelected = selectedTab == SharyTab.SETTINGS,
                         onClick = { onTabSelect(SharyTab.SETTINGS) }
                     )
-                    SharyBottomTabItem(
+                    BottomTabItem(
                         tab = SharyTab.PROFILE,
                         isSelected = selectedTab == SharyTab.PROFILE,
                         onClick = { onTabSelect(SharyTab.PROFILE) }
@@ -148,17 +172,52 @@ fun SharyBottomArea(
             }
         }
 
-        // Круг со знаком «+», центр которого точно совпадает с центром полукруглого выреза панели
-        SharyAddSongsButton(
-            onClick = onAddSongsClick,
-            modifier = Modifier.align(Alignment.TopCenter)
-        )
+        // Увеличенный в 1.8 раза центральный круг (94.dp):
+        // на вкладке 2 (Комната) — Воспроизведение/Пауза, на остальных окнах — добавление песен "+"
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .size(addButtonSize)
+                .semantics {
+                    contentDescription = centerActionLabel
+                    role = Role.Button
+                }
+                .clip(CircleShape)
+                .background(centerContainerColor)
+                .clickable(
+                    interactionSource = centerInteraction,
+                    indication = null,
+                    onClick = {
+                        if (isRoomTab) {
+                            onPlayPauseClick()
+                        } else {
+                            onAddSongsClick()
+                        }
+                    }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Crossfade(
+                targetState = isRoomTab,
+                animationSpec = tween(durationMillis = 180),
+                label = "centerIconMode"
+            ) { roomMode ->
+                if (roomMode) {
+                    SharyPlayPauseIcon(
+                        isPlaying = isPlaying,
+                        tint = surfaces.addCircleIcon
+                    )
+                } else {
+                    SharyPlusIcon(tint = surfaces.addCircleIcon)
+                }
+            }
+        }
     }
 }
 
-// Отдельная кнопка вкладки: при нажатии или активном выборе за иконкой появляется полупрозрачный круг Cherry
+// Отдельный значок вкладки с полупрозрачным кругом цвета Cherry (#411018) при выборе и нажатии
 @Composable
-private fun SharyBottomTabItem(
+private fun BottomTabItem(
     tab: SharyTab,
     isSelected: Boolean,
     onClick: () -> Unit
@@ -168,27 +227,24 @@ private fun SharyBottomTabItem(
     val isPressed by interactionSource.collectIsPressedAsState()
     val label = stringResource(tab.labelResId)
 
-    // Плавное появление полупрозрачного круга Cherry (#411018) при нажатии и выборе вкладки
-    val targetCircleColor = when {
-        isSelected -> surfaces.navSelectionCircleSelected
-        isPressed -> surfaces.navSelectionCirclePressed
-        else -> Color.Transparent
-    }
     val circleColor by animateColorAsState(
-        targetValue = targetCircleColor,
-        animationSpec = tween(durationMillis = 160),
-        label = "navCherryCircle"
+        targetValue = when {
+            isSelected -> surfaces.navSelectionCircleSelected
+            isPressed -> surfaces.navSelectionCirclePressed
+            else -> Color.Transparent
+        },
+        animationSpec = tween(durationMillis = 150),
+        label = "tabSelectionCircle"
     )
 
-    val targetIconTint = if (isSelected || isPressed) {
-        surfaces.navIconSelected
-    } else {
-        surfaces.navIconInactive
-    }
     val iconTint by animateColorAsState(
-        targetValue = targetIconTint,
-        animationSpec = tween(durationMillis = 160),
-        label = "navIconTint"
+        targetValue = if (isSelected || isPressed) {
+            surfaces.navIconSelected
+        } else {
+            surfaces.navIconInactive
+        },
+        animationSpec = tween(durationMillis = 150),
+        label = "tabIconTint"
     )
 
     Box(
@@ -206,7 +262,6 @@ private fun SharyBottomTabItem(
             ),
         contentAlignment = Alignment.Center
     ) {
-        // Полупрозрачный круг цвета Cherry позади выбранного или нажатого значка
         Box(
             modifier = Modifier
                 .size(SharyDimens.BottomNavSelectionCircleSize)
@@ -214,7 +269,7 @@ private fun SharyBottomTabItem(
                 .background(circleColor),
             contentAlignment = Alignment.Center
         ) {
-            SharyTabIcon(
+            SharyBottomTabIcon(
                 tab = tab,
                 tint = iconTint
             )
@@ -222,150 +277,134 @@ private fun SharyBottomTabItem(
     }
 }
 
-// Центральная круглая кнопка со знаком «+» для добавления одной или сразу нескольких песен
-@Composable
-private fun SharyAddSongsButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val surfaces = SharyThemeTokens.surfaces
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val label = stringResource(R.string.action_add_songs)
-
-    val backgroundColor by animateColorAsState(
-        targetValue = if (isPressed) {
-            surfaces.addCircleContainerPressed
-        } else {
-            surfaces.addCircleContainer
-        },
-        animationSpec = tween(durationMillis = 140),
-        label = "addCircleColor"
-    )
-
-    Box(
-        modifier = modifier
-            .size(SharyDimens.AddButtonSize)
-            .clip(CircleShape)
-            .background(backgroundColor)
-            .semantics {
-                contentDescription = label
-                role = Role.Button
-            }
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        SharyPlusIcon(tint = surfaces.addCircleIcon)
-    }
-}
-
-// Векторная форма нижней панели с умеренным скруглением и увеличенным вырезом под круг «+»
-@Immutable
+// Форма нижней панели со скруглёнными внешними углами и плавным полукруглым вырезом сверху по центру
 class BottomDockNotchShape(
-    private val topCornerRadius: Dp,
-    private val bottomCornerRadius: Dp,
-    private val cutoutOuterRadius: Dp,
+    private val cornerRadius: Dp,
+    private val cutoutRadius: Dp,
     private val shoulderRadius: Dp,
-    private val cutoutCenterOffsetY: Dp
+    private val cutoutCenterOffsetY: Dp = 0.dp
 ) : Shape {
 
     override fun createOutline(
         size: Size,
         layoutDirection: LayoutDirection,
         density: Density
-    ): Outline {
+    ): Outline = with(density) {
         val w = size.width
         val h = size.height
 
-        if (w <= 0f || h <= 0f) {
-            return Outline.Generic(Path())
-        }
-
-        val rTop = with(density) { topCornerRadius.toPx() }
-            .coerceIn(0f, min(w / 4f, h / 2f))
-        val rBottom = with(density) { bottomCornerRadius.toPx() }
-            .coerceIn(0f, min(w / 4f, h / 2f))
-        val rc = with(density) { cutoutOuterRadius.toPx() }
-            .coerceIn(1f, min(w * 0.34f, h * 0.78f))
-        val rs = with(density) { shoulderRadius.toPx() }
-            .coerceIn(1f, w * 0.12f)
-        val yc = with(density) { cutoutCenterOffsetY.toPx() }
-            .coerceIn(-rc + 2f, rs - 1f)
-
-        // Точный расчёт точек сопряжения плечевых дуг (rs) с центральной дугой выреза (rc)
+        val corner = min(cornerRadius.toPx(), min(w, h) / 2f)
+        val rc = cutoutRadius.toPx().coerceIn(1f, min(w * 0.42f, h * 0.92f))
+        val rs = shoulderRadius.toPx().coerceAtLeast(1f)
         val cx = w / 2f
+        val yc = cutoutCenterOffsetY.toPx()
+
         val dy = rs - yc
         val hypot = rc + rs
         val dx = sqrt((hypot * hypot - dy * dy).coerceAtLeast(0f))
-        val alphaDeg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
+
+        val leftShoulderX = cx - dx
+        val rightShoulderX = cx + dx
+
+        if (leftShoulderX <= corner || rightShoulderX >= w - corner) {
+            val fallback = Path().apply {
+                addRoundRect(
+                    androidx.compose.ui.geometry.RoundRect(
+                        rect = Rect(0f, 0f, w, h),
+                        radiusX = corner,
+                        radiusY = corner
+                    )
+                )
+            }
+            return Outline.Generic(fallback)
+        }
+
+        val radToDeg = (180.0 / PI).toFloat()
+        val leftShoulderEndDeg = atan2(-dy, dx) * radToDeg
+        val leftShoulderSweepDeg = leftShoulderEndDeg - (-90f)
+
+        val cutoutStartDeg = atan2(dy, -dx) * radToDeg
+        val cutoutEndDeg = atan2(dy, dx) * radToDeg
+        val cutoutSweepDeg = cutoutEndDeg - cutoutStartDeg
+
+        val rightShoulderStartDeg = atan2(-dy, -dx) * radToDeg
+        val rightShoulderSweepDeg = -90f - rightShoulderStartDeg
 
         val path = Path().apply {
-            // 1. Верхний левый угол
-            moveTo(0f, rTop)
+            moveTo(corner, 0f)
+            lineTo(leftShoulderX, 0f)
+
             arcTo(
-                rect = Rect(0f, 0f, 2f * rTop, 2f * rTop),
-                startAngleDegrees = 180f,
-                sweepAngleDegrees = 90f,
+                rect = Rect(
+                    left = leftShoulderX - rs,
+                    top = 0f,
+                    right = leftShoulderX + rs,
+                    bottom = 2f * rs
+                ),
+                startAngleDegrees = -90f,
+                sweepAngleDegrees = leftShoulderSweepDeg,
                 forceMoveTo = false
             )
 
-            // 2. Прямой участок до левого плеча и плавный вход в центральный вырез под круг «+»
-            if (cx - dx > rTop) {
-                lineTo(cx - dx, 0f)
-                arcTo(
-                    rect = Rect(cx - dx - rs, 0f, cx - dx + rs, 2f * rs),
-                    startAngleDegrees = -90f,
-                    sweepAngleDegrees = 90f - alphaDeg,
-                    forceMoveTo = false
-                )
-                arcTo(
-                    rect = Rect(cx - rc, yc - rc, cx + rc, yc + rc),
-                    startAngleDegrees = 180f - alphaDeg,
-                    sweepAngleDegrees = -(180f - 2f * alphaDeg),
-                    forceMoveTo = false
-                )
-                arcTo(
-                    rect = Rect(cx + dx - rs, 0f, cx + dx + rs, 2f * rs),
-                    startAngleDegrees = 180f + alphaDeg,
-                    sweepAngleDegrees = 90f - alphaDeg,
-                    forceMoveTo = false
-                )
-            }
-
-            // 3. Верхний правый угол
-            lineTo(w - rTop, 0f)
             arcTo(
-                rect = Rect(w - 2f * rTop, 0f, w, 2f * rTop),
+                rect = Rect(
+                    left = cx - rc,
+                    top = yc - rc,
+                    right = cx + rc,
+                    bottom = yc + rc
+                ),
+                startAngleDegrees = cutoutStartDeg,
+                sweepAngleDegrees = cutoutSweepDeg,
+                forceMoveTo = false
+            )
+
+            arcTo(
+                rect = Rect(
+                    left = rightShoulderX - rs,
+                    top = 0f,
+                    right = rightShoulderX + rs,
+                    bottom = 2f * rs
+                ),
+                startAngleDegrees = rightShoulderStartDeg,
+                sweepAngleDegrees = rightShoulderSweepDeg,
+                forceMoveTo = false
+            )
+
+            lineTo(w - corner, 0f)
+
+            arcTo(
+                rect = Rect(w - 2f * corner, 0f, w, 2f * corner),
                 startAngleDegrees = -90f,
                 sweepAngleDegrees = 90f,
                 forceMoveTo = false
             )
+            lineTo(w, h - corner)
 
-            // 4. Правая грань и нижний правый угол
-            lineTo(w, h - rBottom)
             arcTo(
-                rect = Rect(w - 2f * rBottom, h - 2f * rBottom, w, h),
+                rect = Rect(w - 2f * corner, h - 2f * corner, w, h),
                 startAngleDegrees = 0f,
                 sweepAngleDegrees = 90f,
                 forceMoveTo = false
             )
+            lineTo(corner, h)
 
-            // 5. Нижняя грань и нижний левый угол
-            lineTo(rBottom, h)
             arcTo(
-                rect = Rect(0f, h - 2f * rBottom, 2f * rBottom, h),
+                rect = Rect(0f, h - 2f * corner, 2f * corner, h),
                 startAngleDegrees = 90f,
                 sweepAngleDegrees = 90f,
                 forceMoveTo = false
             )
+            lineTo(0f, corner)
 
+            arcTo(
+                rect = Rect(0f, 0f, 2f * corner, 2f * corner),
+                startAngleDegrees = 180f,
+                sweepAngleDegrees = 90f,
+                forceMoveTo = false
+            )
             close()
         }
 
-        return Outline.Generic(path)
+        Outline.Generic(path)
     }
 }

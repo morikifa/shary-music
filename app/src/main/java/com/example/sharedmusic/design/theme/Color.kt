@@ -5,7 +5,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 
-// Базовая тройка фирменных цветов SHARY (без градиентов)
+// Базовая тройка фирменных цветов SHARY
 val SharyCherry = Color(0xFF411018)
 val SharyMilk = Color(0xFFFFFDF4)
 val SharyBlack = Color(0xFF222323)
@@ -15,7 +15,7 @@ enum class SharyColorPreset {
     CHERRY_MILK_BLACK
 }
 
-// Набор плоских цветов интерфейса с реальной полупрозрачностью (alpha) без градиентов
+// Набор плоских цветов интерфейса с реальной полупрозрачностью (alpha) и цветов векторных волн
 @Immutable
 data class SharySurfacePalette(
     val backgroundBase: Color,
@@ -27,32 +27,39 @@ data class SharySurfacePalette(
     val navIconSelected: Color,
     val navSelectionCircleSelected: Color,
     val navSelectionCirclePressed: Color,
+    val transportPrimaryIcon: Color,
+    val transportSecondaryIcon: Color,
     val addCircleContainer: Color,
     val addCircleContainerPressed: Color,
-    val addCircleIcon: Color
+    val addCircleIcon: Color,
+    // Цвета зацикленной векторной анимации волн на заднем плане 1-й и 2-й областей
+    val vibeDeepAura: Color,
+    val vibeMidSilk: Color,
+    val vibeBrightCrest: Color
 )
 
-// Палитра тёмной темы: ровный фон Black (#222323), реально полупрозрачные серые области и круг Cherry
+// Палитра тёмной темы: ровный фон Black (#222323), реально полупрозрачные серые области и шёлковые волны Cherry/Milk
 val DarkCherrySurfacePalette = SharySurfacePalette(
     backgroundBase = SharyBlack,
-    // Реально полупрозрачный серый цвет (alpha = 0.45f) для верхней и нижней областей
     barFill = lerp(SharyBlack, SharyMilk, 0.22f).copy(alpha = 0.45f),
     barBorder = SharyMilk.copy(alpha = 0.06f),
-    // Реально полупрозрачный серый цвет (alpha = 0.52f) для средней области
-    middleFill = lerp(SharyBlack, SharyMilk, 0.26f).copy(alpha = 0.52f),
+    middleFill = lerp(SharyBlack, SharyMilk, 0.26f).copy(alpha = 0.50f),
     middleBorder = SharyMilk.copy(alpha = 0.08f),
     navIconInactive = SharyMilk.copy(alpha = 0.62f),
     navIconSelected = SharyMilk,
-    // Полупрозрачный круг цвета Cherry (#411018) при выборе и при нажатии на значок вкладки
     navSelectionCircleSelected = SharyCherry.copy(alpha = 0.68f),
     navSelectionCirclePressed = SharyCherry.copy(alpha = 0.46f),
-    // Круглая кнопка со знаком плюс
+    transportPrimaryIcon = SharyMilk,
+    transportSecondaryIcon = SharyMilk.copy(alpha = 0.52f),
     addCircleContainer = SharyCherry,
     addCircleContainerPressed = SharyCherry.copy(alpha = 0.80f),
-    addCircleIcon = SharyMilk
+    addCircleIcon = SharyMilk,
+    vibeDeepAura = lerp(SharyCherry, SharyMilk, 0.08f),
+    vibeMidSilk = lerp(SharyCherry, SharyMilk, 0.36f),
+    vibeBrightCrest = lerp(SharyCherry, SharyMilk, 0.76f)
 )
 
-// Палитра светлой темы: ровный фон Milk (#FFFDF4), реально полупрозрачные серые области и круг Cherry
+// Палитра светлой темы: ровный фон Milk (#FFFDF4), реально полупрозрачные серые области и волны Cherry
 val LightCherrySurfacePalette = SharySurfacePalette(
     backgroundBase = SharyMilk,
     barFill = SharyBlack.copy(alpha = 0.09f),
@@ -61,15 +68,19 @@ val LightCherrySurfacePalette = SharySurfacePalette(
     middleBorder = SharyBlack.copy(alpha = 0.08f),
     navIconInactive = SharyBlack.copy(alpha = 0.58f),
     navIconSelected = SharyCherry,
-    // Полупрозрачный круг цвета Cherry (#411018) при выборе и при нажатии в светлой теме
     navSelectionCircleSelected = SharyCherry.copy(alpha = 0.22f),
     navSelectionCirclePressed = SharyCherry.copy(alpha = 0.14f),
+    transportPrimaryIcon = SharyBlack,
+    transportSecondaryIcon = SharyBlack.copy(alpha = 0.52f),
     addCircleContainer = SharyCherry,
     addCircleContainerPressed = SharyCherry.copy(alpha = 0.82f),
-    addCircleIcon = SharyMilk
+    addCircleIcon = SharyMilk,
+    vibeDeepAura = lerp(SharyMilk, SharyCherry, 0.32f),
+    vibeMidSilk = lerp(SharyMilk, SharyCherry, 0.56f),
+    vibeBrightCrest = SharyCherry
 )
 
-// Поставщик плоской полупрозрачной палитры вниз по дереву Compose
+// Поставщик палитры вниз по дереву Compose
 val LocalSharySurfacePalette = staticCompositionLocalOf {
     DarkCherrySurfacePalette
 }

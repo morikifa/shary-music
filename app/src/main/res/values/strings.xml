@@ -5,4 +5,10 @@
     <string name="nav_settings">Настройки</string>
     <string name="nav_profile">Профиль</string>
     <string name="action_add_songs">Добавить песни</string>
+    <string name="action_play">Воспроизвести</string>
+    <string name="action_pause">Пауза</string>
+    <string name="action_shuffle">Случайный порядок</string>
+    <string name="action_previous">Предыдущий трек</string>
+    <string name="action_next">Следующий трек</string>
+    <string name="action_repeat">Повтор</string>
 </resources>
