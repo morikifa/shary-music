@@ -72,7 +72,7 @@ object SharyDimens {
 
     // На обычных вкладках средняя область слегка заходит за опущенный круг "+"
     val MiddleBottomInsetDefault: Dp =
-        ScreenOuterMargin + BottomAreaBarHeight + 4.dp
+        ScreenOuterMargin + BottomAreaBarHeight + 14.dp
 
     // Во вкладке «Комната» средняя область поднимается выше, освобождая место под 4 значка музыки
     val MiddleBottomInsetRoom: Dp =
