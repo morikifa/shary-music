@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -69,7 +71,6 @@ fun SharyBottomArea(
     val surfaces = SharyThemeTokens.surfaces
     val isRoomTab = selectedTab == SharyTab.ROOM
 
-    // На сколько верхняя кромка круга выступает над верхней гранью нижней серой панели
     val circleProtrusionAboveBar = (addButtonSize / 2) - cutoutCenterOffsetY
     val totalWrapperHeight = barHeight + circleProtrusionAboveBar
 
@@ -115,7 +116,7 @@ fun SharyBottomArea(
             .fillMaxWidth()
             .height(totalWrapperHeight)
     ) {
-        // Реально полупрозрачная серая панель с концентрическим вырезом под круг 94.dp
+        // Реально полупрозрачная серая панель без вертикального сжатия (contentPadding vertical = 0.dp)
         OneUiGlassBox(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -123,18 +124,20 @@ fun SharyBottomArea(
                 .height(barHeight),
             shape = dockShape,
             fillColor = surfaces.barFill,
-            borderColor = surfaces.barBorder
+            borderColor = surfaces.barBorder,
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 4.dp),
+                modifier = Modifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Левые 2 вкладки: Библиотека и Комната
                 Row(
                     modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    horizontalArrangement = Arrangement.spacedBy(
+                        SharyDimens.BottomNavIconSpacing,
+                        Alignment.CenterHorizontally
+                    ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     BottomTabItem(
@@ -155,7 +158,10 @@ fun SharyBottomArea(
                 // Правые 2 вкладки: Настройки и Профиль
                 Row(
                     modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    horizontalArrangement = Arrangement.spacedBy(
+                        SharyDimens.BottomNavIconSpacing,
+                        Alignment.CenterHorizontally
+                    ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     BottomTabItem(
@@ -215,7 +221,7 @@ fun SharyBottomArea(
     }
 }
 
-// Отдельный значок вкладки с полупрозрачным кругом цвета Cherry (#411018) при выборе и нажатии
+// Отдельный значок вкладки: подложка рисуется через drawCircle, поэтому всегда остаётся идеальным кругом (не овалом)
 @Composable
 private fun BottomTabItem(
     tab: SharyTab,
@@ -247,6 +253,8 @@ private fun BottomTabItem(
         label = "tabIconTint"
     )
 
+    val targetCircleDiameter = SharyDimens.BottomNavSelectionCircleSize
+
     Box(
         modifier = Modifier
             .size(SharyDimens.BottomNavTouchTargetSize)
@@ -255,6 +263,14 @@ private fun BottomTabItem(
                 role = Role.Tab
                 selected = isSelected
             }
+            .drawBehind {
+                val maxRadius = size.minDimension / 2f
+                val desiredRadius = (targetCircleDiameter.toPx() / 2f).coerceAtMost(maxRadius)
+                drawCircle(
+                    color = circleColor,
+                    radius = desiredRadius
+                )
+            }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -262,18 +278,10 @@ private fun BottomTabItem(
             ),
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(SharyDimens.BottomNavSelectionCircleSize)
-                .clip(CircleShape)
-                .background(circleColor),
-            contentAlignment = Alignment.Center
-        ) {
-            SharyBottomTabIcon(
-                tab = tab,
-                tint = iconTint
-            )
-        }
+        SharyBottomTabIcon(
+            tab = tab,
+            tint = iconTint
+        )
     }
 }
 

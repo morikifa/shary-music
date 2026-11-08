@@ -12,20 +12,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.sharedmusic.design.screens.SharyShellScreen
 import com.example.sharedmusic.logic.viewmodel.MusicViewModel
 import kotlin.math.abs
 
-// Корневая точка входа UI: связывает каркас SHARY, системный выбор аудиофайлов,
-// управление воспроизведением в Комнате и импульсы векторной анимации волн
+// Корневая точка входа UI: связывает каркас SHARY, плейлист, избранное, выбор файлов и управление музыкой
 @Composable
 fun AppNavigation() {
+    val context = LocalContext.current.applicationContext
     val musicViewModel: MusicViewModel = viewModel()
+
     var selectedTab by rememberSaveable { mutableStateOf(SharyTab.LIBRARY) }
     var isShuffleEnabled by rememberSaveable { mutableStateOf(false) }
     var isRepeatEnabled by rememberSaveable { mutableStateOf(false) }
-    var favoriteSongIds by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var favoriteSongIds by rememberSaveable {
+        mutableStateOf(FavoriteSongsStore.loadFavoriteIds(context))
+    }
     var externalReactionTrigger by rememberSaveable { mutableIntStateOf(0) }
 
     val songs by musicViewModel.songs.collectAsState()
@@ -33,15 +37,14 @@ fun AppNavigation() {
     val isPlaying by musicViewModel.isPlaying.collectAsState()
     val positionMs by musicViewModel.positionMs.collectAsState()
 
-    // Автоматическое отслеживание перемотки музыки (включая синхронную перемотку в комнате):
-    // если внутри одного трека позиция скакнула больше чем на 1.8 сек — даём вспышку и увеличение волнам
+    // Отслеживаем перемотку трека (если позиция изменилась скачком > 1.8 сек — даём импульс волнам)
     var lastObservedSongId by remember { mutableStateOf<String?>(null) }
     var lastObservedPositionMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(positionMs, currentSong?.id) {
         val activeId = currentSong?.id
         if (activeId != null && activeId == lastObservedSongId) {
             if (abs(positionMs - lastObservedPositionMs) > 1_800L) {
-                externalReactionTrigger++
+                externalReactionTrigger += 1
             }
         }
         lastObservedSongId = activeId
@@ -61,10 +64,29 @@ fun AppNavigation() {
         selectedTab = selectedTab,
         onTabSelect = { tab -> selectedTab = tab },
         onAddSongsClick = { musicPickerLauncher.launch("audio/*") },
+        songs = songs,
+        currentSongId = currentSong?.id,
+        favoriteSongIds = favoriteSongIds.toSet(),
         isPlaying = isPlaying,
         isShuffleEnabled = isShuffleEnabled,
         isRepeatEnabled = isRepeatEnabled,
         externalReactionTrigger = externalReactionTrigger,
+        onSongClick = { clickedSong ->
+            // При нажатии на песню в списке она сразу воспроизводится (или ставится на паузу/продолжает), без доп. окон
+            if (currentSong?.id == clickedSong.id) {
+                musicViewModel.toggleMusic()
+            } else {
+                musicViewModel.playSong(clickedSong)
+            }
+        },
+        onDeleteSong = { songToDelete ->
+            musicViewModel.removeSong(songToDelete)
+            if (songToDelete.id in favoriteSongIds) {
+                val updated = favoriteSongIds.filterNot { it == songToDelete.id }
+                favoriteSongIds = updated
+                FavoriteSongsStore.saveFavoriteIds(context, updated)
+            }
+        },
         onPlayPauseClick = {
             if (currentSong != null) {
                 musicViewModel.toggleMusic()
@@ -108,18 +130,18 @@ fun AppNavigation() {
         onShuffleClick = { isShuffleEnabled = !isShuffleEnabled },
         onRepeatClick = { isRepeatEnabled = !isRepeatEnabled },
         onSeekToMs = { targetMs ->
-            externalReactionTrigger++
+            externalReactionTrigger += 1
             musicViewModel.seekTo(targetMs)
         },
         onToggleFavoriteSong = { songId ->
             val wasFavorite = songId in favoriteSongIds
-            favoriteSongIds = if (wasFavorite) {
-                favoriteSongIds - songId
+            val updated = if (wasFavorite) {
+                favoriteSongIds.filterNot { it == songId }
             } else {
-                // При добавлении песни в понравившиеся волны реагируют вспышкой и увеличением
-                externalReactionTrigger++
                 favoriteSongIds + songId
             }
+            favoriteSongIds = updated
+            FavoriteSongsStore.saveFavoriteIds(context, updated)
         }
     )
 }

@@ -49,8 +49,7 @@ object SharyDimens {
         padding = BottomNotchPadding
     )
 
-    // Смещение центра круга относительно верхней грани нижней панели (-14.dp = на 14.dp выше грани),
-    // благодаря чему круг выступает вверх на 61.dp и аккуратно уходит в вырез панели на 33.dp
+    // Смещение центра круга относительно верхней грани нижней панели (-14.dp = на 14.dp выше грани)
     val BottomNotchCenterOffsetY: Dp = (-14).dp
     val BottomNotchShoulderRadius: Dp = 10.dp
 
@@ -58,7 +57,10 @@ object SharyDimens {
     val CircleProtrusionAboveBar: Dp = BottomNotchInnerRadius - BottomNotchCenterOffsetY
 
     // Ширина центрального проёма между левой и правой парами иконок вкладок
-    val BottomNotchHorizontalSpan: Dp = 120.dp
+    val BottomNotchHorizontalSpan: Dp = 90.dp
+
+    // Единое расстояние между соседними значками вкладок (сразу для 1–2 и для 3–4)
+    val BottomNavIconSpacing: Dp = 20.dp
 
     // Нижняя граница средней серой области от низа экрана:
     // 1) На остальных окнах (Библиотека, Настройки, Профиль) средняя область опущена так,
@@ -73,14 +75,26 @@ object SharyDimens {
     val MiddleBottomInsetRoom: Dp =
         ScreenOuterMargin + BottomAreaBarHeight + RoomTransportBandHeight
 
-    // Размеры значков и зон нажатия (не меньше 48.dp для удобства касания пальцем)
-    val BottomNavTouchTargetSize: Dp = 48.dp
-    val BottomNavSelectionCircleSize: Dp = 44.dp
-    val BottomNavIconSize: Dp = 24.dp
+    // Размеры значков верхней панели (одинаковый размер для логотипа SHARY слева и лупы поиска справа)
+    val TopBarTouchTargetSize: Dp = 44.dp
+    val TopBarIconSize: Dp = 26.dp
+
+    // Размеры значков нижней панели и зон нажатия
+    val BottomNavTouchTargetSize: Dp = 50.dp
+    val BottomNavSelectionCircleSize: Dp = 46.dp
+    val BottomNavIconSize: Dp = 26.dp
     val CenterCircleIconSize: Dp = 40.dp
     val RoomTransportTouchTargetSize: Dp = 48.dp
-    val RoomTransportSelectionCircleSize: Dp = 40.dp
+    val RoomTransportSelectionCircleSize: Dp = 42.dp
     val RoomTransportIconSize: Dp = 24.dp
+
+    // Размеры элементов плейлиста в 1-м окне (Библиотека)
+    val SubTabBarHeight: Dp = 44.dp
+    val SubTabIconSize: Dp = 22.dp
+    val SongCoverSize: Dp = 50.dp
+    val SongActionTouchSize: Dp = 40.dp
+    val SongActionIconSize: Dp = 20.dp
+    val EmptyStateIconSize: Dp = 112.dp
 
     // Толщина тонкой плоской рамки полупрозрачных областей
     val GlassBorderWidth: Dp = 1.dp
