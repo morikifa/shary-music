@@ -19,11 +19,11 @@ private val SharyDarkColorScheme = darkColorScheme(
     onSecondary = SharyMilk,
     background = SharyBlack,
     onBackground = SharyMilk,
-    surface = lerp(SharyBlack, SharyMilk, 0.06f),
+    surface = lerp(SharyBlack, SharyMilk, 0.08f),
     onSurface = SharyMilk,
-    surfaceVariant = lerp(SharyBlack, SharyMilk, 0.10f),
+    surfaceVariant = lerp(SharyBlack, SharyMilk, 0.12f),
     onSurfaceVariant = SharyMilk.copy(alpha = 0.72f),
-    outline = SharyMilk.copy(alpha = 0.14f)
+    outline = SharyMilk.copy(alpha = 0.12f)
 )
 
 // Цветовая схема Material 3 для светлой темы на базе Milk (#FFFDF4), Black (#222323) и Cherry (#411018)
@@ -40,18 +40,18 @@ private val SharyLightColorScheme = lightColorScheme(
     onSurface = SharyBlack,
     surfaceVariant = lerp(SharyMilk, SharyBlack, 0.06f),
     onSurfaceVariant = SharyBlack.copy(alpha = 0.68f),
-    outline = SharyCherry.copy(alpha = 0.16f)
+    outline = SharyBlack.copy(alpha = 0.12f)
 )
 
-// Удобная точка доступа к текущей стеклянной палитре One UI из любого Composable
+// Точка доступа к плоской полупрозрачной палитре SHARY из любого Composable
 object SharyThemeTokens {
-    val glass: SharyGlassPalette
+    val surfaces: SharySurfacePalette
         @Composable
         @ReadOnlyComposable
-        get() = LocalSharyGlassPalette.current
+        get() = LocalSharySurfacePalette.current
 }
 
-// Корневая обёртка темы приложения SHARY с поддержкой тёмного/светлого режима и заделом под новые пресеты
+// Корневая обёртка темы SHARY с поддержкой тёмного и светлого режимов
 @Composable
 fun SharyTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -64,13 +64,13 @@ fun SharyTheme(
         }
     }
 
-    val glassPalette = when (preset) {
+    val surfacePalette = when (preset) {
         SharyColorPreset.CHERRY_MILK_BLACK -> {
-            if (darkTheme) DarkCherryGlassPalette else LightCherryGlassPalette
+            if (darkTheme) DarkCherrySurfacePalette else LightCherrySurfacePalette
         }
     }
 
-    CompositionLocalProvider(LocalSharyGlassPalette provides glassPalette) {
+    CompositionLocalProvider(LocalSharySurfacePalette provides surfacePalette) {
         MaterialTheme(
             colorScheme = colorScheme,
             content = content

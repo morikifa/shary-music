@@ -1,3 +1,8 @@
 <resources>
-    <string name="app_name">SharedMusic</string>
+    <string name="app_name">SHARY</string>
+    <string name="nav_library">Библиотека</string>
+    <string name="nav_room">Комната</string>
+    <string name="nav_settings">Настройки</string>
+    <string name="nav_profile">Профиль</string>
+    <string name="action_add_songs">Добавить песни</string>
 </resources>
