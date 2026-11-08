@@ -3,12 +3,14 @@ package com.example.sharedmusic.design.navigation
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -17,8 +19,7 @@ import com.example.sharedmusic.design.screens.SharyShellScreen
 import com.example.sharedmusic.logic.viewmodel.MusicViewModel
 import kotlin.math.abs
 
-// Корневая точка входа UI: связывает каркас SHARY, плейлист, избранное, поиск с недавними и управление музыкой.
-// Позиция трека отслеживается в фоновой корутине без пересборки UI каждые 250 мс.
+// Корневая точка входа UI: связывает каркас SHARY, плейлист, виниловый плеер, избранное, поиск и автопереход треков
 @Composable
 fun AppNavigation() {
     val context = LocalContext.current.applicationContext
@@ -29,6 +30,8 @@ fun AppNavigation() {
     var isRepeatEnabled by rememberSaveable { mutableStateOf(false) }
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var isLibraryPlayerOpen by rememberSaveable { mutableStateOf(false) }
+    var playerSelectedSongId by rememberSaveable { mutableStateOf<String?>(null) }
 
     var favoriteSongIds by rememberSaveable {
         mutableStateOf(FavoriteSongsStore.loadFavoriteIds(context))
@@ -60,7 +63,57 @@ fun AppNavigation() {
     val currentSong by musicViewModel.currentSong.collectAsState()
     val isPlaying by musicViewModel.isPlaying.collectAsState()
 
-    // Слушаем positionMs напрямую во Flow (без collectAsState в корне!), чтобы не вызывать лишние рекомпозиции 4 раза в секунду
+    // Когда начинает играть новая песня (например, по окончании предыдущей или по кнопкам вперёд/назад),
+    // синхронизируем выбранную пластинку в плеере
+    LaunchedEffect(currentSong?.id) {
+        val activeId = currentSong?.id
+        if (activeId != null) {
+            playerSelectedSongId = activeId
+        }
+    }
+
+    // Если список треков опустел — закрываем экран винилового плеера обратно к пустому списку
+    LaunchedEffect(songs.size) {
+        if (songs.isEmpty()) {
+            isLibraryPlayerOpen = false
+            playerSelectedSongId = null
+        } else if (playerSelectedSongId != null && songs.none { it.id == playerSelectedSongId }) {
+            playerSelectedSongId = currentSong?.id ?: songs.first().id
+        }
+    }
+
+    // По умолчанию по окончании песни автоматически воспроизводится следующая песня;
+    // при включённой цикличности — повторяется текущая; при случайном порядке — выбирается случайная
+    val latestRepeat by rememberUpdatedState(isRepeatEnabled)
+    val latestShuffle by rememberUpdatedState(isShuffleEnabled)
+
+    DisposableEffect(musicViewModel) {
+        musicViewModel.setOnTrackEnded { endedSong ->
+            val playlist = musicViewModel.songs.value
+            if (playlist.isEmpty()) return@setOnTrackEnded
+
+            when {
+                latestRepeat -> {
+                    musicViewModel.playSong(endedSong)
+                }
+                latestShuffle && playlist.size > 1 -> {
+                    val candidates = playlist.filter { it.id != endedSong.id }
+                    musicViewModel.playSong(candidates.random())
+                }
+                else -> {
+                    val nextSong = musicViewModel.nextSongAfter(endedSong.id, playlist)
+                    if (nextSong != null) {
+                        musicViewModel.playSong(nextSong)
+                    }
+                }
+            }
+        }
+        onDispose {
+            musicViewModel.setOnTrackEnded(null)
+        }
+    }
+
+    // Отслеживаем скачки перемотки без ежеквартальной рекомпозиции корневого экрана
     LaunchedEffect(musicViewModel) {
         var lastSongId: String? = null
         var lastPosMs = 0L
@@ -87,8 +140,18 @@ fun AppNavigation() {
     SharyShellScreen(
         selectedTab = selectedTab,
         onTabSelect = { tab ->
-            if (tab == SharyTab.LIBRARY && selectedTab == SharyTab.LIBRARY && isSearchActive) {
-                closeSearchCleanly()
+            if (tab == SharyTab.LIBRARY) {
+                // При нажатии на 1-й значок со списком снова открывается список песен
+                if (selectedTab == SharyTab.LIBRARY) {
+                    if (isLibraryPlayerOpen) {
+                        isLibraryPlayerOpen = false
+                    } else if (isSearchActive) {
+                        closeSearchCleanly()
+                    }
+                } else {
+                    selectedTab = SharyTab.LIBRARY
+                    isLibraryPlayerOpen = false
+                }
             } else {
                 selectedTab = tab
             }
@@ -96,6 +159,8 @@ fun AppNavigation() {
         onAddSongsClick = { musicPickerLauncher.launch("audio/*") },
         songs = songs,
         currentSongId = currentSong?.id,
+        playerSelectedSongId = playerSelectedSongId,
+        isLibraryPlayerOpen = isLibraryPlayerOpen,
         favoriteSongIds = favoriteSongIdSet,
         isSearchActive = isSearchActive,
         searchQuery = searchQuery,
@@ -116,14 +181,53 @@ fun AppNavigation() {
         },
         onCommitSearchEntry = { entry -> recordRecent(entry) },
         onCloseSearch = closeSearchCleanly,
+        onCollapseLibraryPlayer = {
+            isLibraryPlayerOpen = false
+        },
+        onSelectPlayerSongOnly = { browsedSong ->
+            // Просто выбирается при пролистывании в центр слайдера, но НЕ запускает воспроизведение
+            playerSelectedSongId = browsedSong.id
+        },
+        onPlaySpecificSong = { chosenSong ->
+            // При нажатии на мини-пластинку она выбирается и сразу играет
+            playerSelectedSongId = chosenSong.id
+            if (currentSong?.id != chosenSong.id) {
+                musicViewModel.playSong(chosenSong)
+            } else if (!isPlaying) {
+                musicViewModel.toggleMusic()
+            }
+        },
+        onPlayPauseSelectedSong = { selectedSong ->
+            playerSelectedSongId = selectedSong.id
+            if (currentSong?.id == selectedSong.id) {
+                musicViewModel.toggleMusic()
+            } else {
+                musicViewModel.playSong(selectedSong)
+            }
+        },
+        onSeekSelectedSong = { song, targetMs ->
+            if (currentSong?.id != song.id) {
+                playerSelectedSongId = song.id
+                musicViewModel.playSong(song)
+            }
+            musicViewModel.seekTo(targetMs)
+        },
+        positionMsFlow = musicViewModel.positionMs,
+        durationMsFlow = musicViewModel.durationMs,
         onTopLogoClick = {
-            if (isSearchActive) {
+            if (isLibraryPlayerOpen) {
+                isLibraryPlayerOpen = false
+            } else if (isSearchActive) {
                 closeSearchCleanly()
             }
         },
         onTopSearchClick = {
             if (selectedTab != SharyTab.LIBRARY) {
                 selectedTab = SharyTab.LIBRARY
+                isLibraryPlayerOpen = false
+                isSearchActive = true
+            } else if (isLibraryPlayerOpen) {
+                isLibraryPlayerOpen = false
                 isSearchActive = true
             } else if (isSearchActive) {
                 closeSearchCleanly()
@@ -136,10 +240,13 @@ fun AppNavigation() {
         isRepeatEnabled = isRepeatEnabled,
         externalReactionTrigger = externalReactionTrigger,
         onSongClick = { clickedSong ->
-            if (currentSong?.id == clickedSong.id) {
-                musicViewModel.toggleMusic()
-            } else {
+            // При нажатии песни из списка открывается виниловый плеер и песня воспроизводится
+            playerSelectedSongId = clickedSong.id
+            isLibraryPlayerOpen = true
+            if (currentSong?.id != clickedSong.id) {
                 musicViewModel.playSong(clickedSong)
+            } else if (!isPlaying) {
+                musicViewModel.toggleMusic()
             }
         },
         onDeleteSong = { songToDelete ->
@@ -159,27 +266,44 @@ fun AppNavigation() {
         },
         onPreviousClick = {
             if (songs.isNotEmpty()) {
+                val anchorId = if (selectedTab == SharyTab.LIBRARY && isLibraryPlayerOpen) {
+                    playerSelectedSongId ?: currentSong?.id
+                } else {
+                    currentSong?.id
+                }
                 val currentPosMs = musicViewModel.positionMs.value
-                if (currentPosMs > 3_000L && currentSong != null) {
+                if (anchorId == currentSong?.id && currentPosMs > 3_000L && currentSong != null) {
                     musicViewModel.seekTo(0L)
                 } else {
-                    val currentIdx = songs.indexOfFirst { it.id == currentSong?.id }
+                    val currentIdx = songs.indexOfFirst { it.id == anchorId }
                     val prevIdx = if (currentIdx <= 0) songs.lastIndex else currentIdx - 1
-                    musicViewModel.playSong(songs[prevIdx])
+                    val prevSong = songs[prevIdx]
+                    playerSelectedSongId = prevSong.id
+                    musicViewModel.playSong(prevSong)
                 }
             }
         },
         onNextClick = {
             if (songs.isNotEmpty()) {
-                val currentIdx = songs.indexOfFirst { it.id == currentSong?.id }
+                val anchorId = if (selectedTab == SharyTab.LIBRARY && isLibraryPlayerOpen) {
+                    playerSelectedSongId ?: currentSong?.id
+                } else {
+                    currentSong?.id
+                }
+                val currentIdx = songs.indexOfFirst { it.id == anchorId }
                 val nextSong = when {
                     isShuffleEnabled && songs.size > 1 -> {
-                        val candidates = songs.filter { it.id != currentSong?.id }
+                        val candidates = songs.filter { it.id != anchorId }
                         candidates.random()
                     }
-                    isRepeatEnabled && currentSong != null && songs.size == 1 -> {
-                        musicViewModel.seekTo(0L)
-                        null
+                    isRepeatEnabled && anchorId != null && songs.size == 1 -> {
+                        if (currentSong?.id == anchorId) {
+                            musicViewModel.seekTo(0L)
+                            if (!isPlaying) musicViewModel.toggleMusic()
+                            null
+                        } else {
+                            songs.first()
+                        }
                     }
                     else -> {
                         val nextIdx = if (currentIdx < 0) 0 else (currentIdx + 1) % songs.size
@@ -187,6 +311,7 @@ fun AppNavigation() {
                     }
                 }
                 if (nextSong != null) {
+                    playerSelectedSongId = nextSong.id
                     musicViewModel.playSong(nextSong)
                 }
             }

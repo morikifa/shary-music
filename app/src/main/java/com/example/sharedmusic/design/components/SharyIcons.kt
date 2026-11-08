@@ -319,7 +319,32 @@ fun SharySearchIcon(
     }
 }
 
-// Маленький крестик для удаления записи из недавних поисков
+// Стрелка вниз ("⌄") для правого верхнего уголка сворачивания плеера обратно к списку песен
+@Composable
+fun SharyChevronDownIcon(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val chevron = Path().apply {
+            moveTo(5.2f * u, 8.8f * u)
+            lineTo(12.0f * u, 15.6f * u)
+            lineTo(18.8f * u, 8.8f * u)
+        }
+        drawPath(
+            path = chevron,
+            color = tint,
+            style = Stroke(
+                width = 2.6f * u,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round
+            )
+        )
+    }
+}
+
+// Маленький крестик для удаления записи из недавних поисков и очистки строки поиска
 @Composable
 fun SharySmallCrossIcon(
     tint: Color,

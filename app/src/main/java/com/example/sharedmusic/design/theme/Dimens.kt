@@ -62,6 +62,13 @@ object SharyDimens {
     // Увеличенный в 2 раза значок пустого списка (без стрелки и без текста)
     val EmptyStateIconSize: Dp = 200.dp
 
+    // Элементы винилового проигрывателя внутри средней области (Библиотека -> нажатие на трек)
+    val PlayerCornerTriangleSize: Dp = 64.dp
+    val PlayerVinylMaxSize: Dp = 252.dp
+    val PlayerPlayButtonSize: Dp = 58.dp
+    val PlayerMiniPlateSize: Dp = 96.dp
+    val PlayerMiniPlateCornerRadius: Dp = 12.dp
+
     // На обычных вкладках средняя область слегка заходит за круг "+" (70.dp)
     val MiddleBottomInsetDefault: Dp =
         ScreenOuterMargin + BottomAreaBarHeight + 6.dp

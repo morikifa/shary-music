@@ -3,6 +3,7 @@ package com.example.sharedmusic.design.screens
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -10,6 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -26,22 +28,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.example.sharedmusic.design.components.SharyBackgroundArea
 import com.example.sharedmusic.design.components.SharyBottomArea
 import com.example.sharedmusic.design.components.SharyLibraryContent
 import com.example.sharedmusic.design.components.SharyMiddleArea
 import com.example.sharedmusic.design.components.SharyRoomTransportRow
 import com.example.sharedmusic.design.components.SharyTopArea
+import com.example.sharedmusic.design.components.SharyVinylPlayerContent
 import com.example.sharedmusic.design.navigation.SharyTab
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyTheme
 import com.example.sharedmusic.logic.model.Song
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 // Сборка главного каркаса SHARY:
-// - Задний план с зацикленной векторной анимацией волн, лучей и размытых облаков позади всех 3 серых областей;
-// - В верхней панели: вырез под фронтальную камеру и динамик сверху по центру, логотип SHARY слева и лупа поиска справа;
-// - В 1-м окне (Библиотека): 2 вкладки (все/избранное), слияние в строку поиска с недавними и сортировкой;
-// - Во 2-м окне (Комната): в круге 70.dp значок Play/Pause и 4 значка механики музыки над нижней панелью.
+// - В 1-м окне (Библиотека): список треков с поиском и «кирпичиками» недавних слов (до 12 шт.),
+//   а при нажатии на трек область списка заменяется на виниловый плеер с правым верхним уголком и слайдером мини-пластинок.
 @Composable
 fun SharyShellScreen(
     selectedTab: SharyTab,
@@ -50,6 +54,8 @@ fun SharyShellScreen(
     modifier: Modifier = Modifier,
     songs: List<Song> = emptyList(),
     currentSongId: String? = null,
+    playerSelectedSongId: String? = null,
+    isLibraryPlayerOpen: Boolean = false,
     favoriteSongIds: Set<String> = emptySet(),
     isSearchActive: Boolean = false,
     searchQuery: String = "",
@@ -60,6 +66,13 @@ fun SharyShellScreen(
     onClearRecentSearches: () -> Unit = {},
     onCommitSearchEntry: (String) -> Unit = {},
     onCloseSearch: () -> Unit = {},
+    onCollapseLibraryPlayer: () -> Unit = {},
+    onSelectPlayerSongOnly: (Song) -> Unit = {},
+    onPlaySpecificSong: (Song) -> Unit = {},
+    onPlayPauseSelectedSong: (Song) -> Unit = {},
+    onSeekSelectedSong: (Song, Long) -> Unit = { _, _ -> },
+    positionMsFlow: StateFlow<Long> = remember { MutableStateFlow(0L) },
+    durationMsFlow: StateFlow<Long> = remember { MutableStateFlow(0L) },
     isPlaying: Boolean = false,
     isShuffleEnabled: Boolean = false,
     isRepeatEnabled: Boolean = false,
@@ -79,13 +92,20 @@ fun SharyShellScreen(
     middleContent: @Composable BoxScope.(triggerVibeReaction: () -> Unit) -> Unit = {}
 ) {
     val isRoomTab = selectedTab == SharyTab.ROOM
+    val showVinylPlayerInLibrary =
+        selectedTab == SharyTab.LIBRARY && isLibraryPlayerOpen && songs.isNotEmpty()
 
-    // Системная кнопка «Назад» закрывает режим поиска, если он открыт в Библиотеке
-    BackHandler(enabled = selectedTab == SharyTab.LIBRARY && isSearchActive) {
-        onCloseSearch()
+    // Системная кнопка «Назад» сначала сворачивает виниловый плеер к списку, а затем закрывает поиск
+    BackHandler(
+        enabled = selectedTab == SharyTab.LIBRARY && (showVinylPlayerInLibrary || isSearchActive)
+    ) {
+        if (showVinylPlayerInLibrary) {
+            onCollapseLibraryPlayer()
+        } else {
+            onCloseSearch()
+        }
     }
 
-    // Счётчик импульсов для вспышки и лёгкого увеличения векторных волн при действиях пользователя
     var internalReactionCount by remember { mutableIntStateOf(0) }
     var isFirstPlayEmission by remember { mutableStateOf(true) }
 
@@ -123,10 +143,10 @@ fun SharyShellScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.systemBars)
         ) {
-            // 1-я серая область: Верхняя панель с вырезом под камеру, логотипом SHARY слева и лупой поиска справа
+            // 1-я серая область: Верхняя панель
             SharyTopArea(
                 modifier = Modifier.align(Alignment.TopCenter),
-                isSearchActive = selectedTab == SharyTab.LIBRARY && isSearchActive,
+                isSearchActive = selectedTab == SharyTab.LIBRARY && !showVinylPlayerInLibrary && isSearchActive,
                 onLogoClick = {
                     internalReactionCount += 1
                     onTopLogoClick()
@@ -138,9 +158,9 @@ fun SharyShellScreen(
                 centerContent = topCenterContent
             )
 
-            // 2-я серая область: Средняя полупрозрачная матовая панель с острым правым верхним углом
-            // Чтение middleBottomInsetState.value происходит только на фазе layout без пересборки дерева UI
+            // 2-я серая область: Средняя панель (contentPadding = 0.dp, чтобы уголок плеера прилегал вплотную к острому углу)
             SharyMiddleArea(
+                contentPadding = PaddingValues(0.dp),
                 modifier = Modifier
                     .fillMaxSize()
                     .layout { measurable, constraints ->
@@ -159,35 +179,98 @@ fun SharyShellScreen(
                     },
                 content = {
                     if (selectedTab == SharyTab.LIBRARY) {
-                        SharyLibraryContent(
-                            songs = songs,
-                            currentSongId = currentSongId,
-                            favoriteSongIds = favoriteSongIds,
-                            isSearchActive = isSearchActive,
-                            searchQuery = searchQuery,
-                            onSearchQueryChange = onSearchQueryChange,
-                            recentSearches = recentSearches,
-                            onSelectRecentSearch = onSelectRecentSearch,
-                            onRemoveRecentSearch = onRemoveRecentSearch,
-                            onClearRecentSearches = onClearRecentSearches,
-                            onCommitSearchEntry = onCommitSearchEntry,
-                            onSongClick = { song ->
-                                internalReactionCount += 1
-                                onSongClick(song)
-                            },
-                            onToggleFavorite = { song ->
-                                internalReactionCount += 1
-                                onToggleFavoriteSong(song.id)
-                            },
-                            onDeleteSong = onDeleteSong
-                        )
+                        Crossfade(
+                            targetState = showVinylPlayerInLibrary,
+                            animationSpec = tween(durationMillis = 180),
+                            label = "libraryListToVinylPlayer"
+                        ) { playerMode ->
+                            if (playerMode) {
+                                SharyVinylPlayerContent(
+                                    songs = songs,
+                                    selectedSongId = playerSelectedSongId,
+                                    currentSongId = currentSongId,
+                                    favoriteSongIds = favoriteSongIds,
+                                    isPlaying = isPlaying,
+                                    isShuffleEnabled = isShuffleEnabled,
+                                    isRepeatEnabled = isRepeatEnabled,
+                                    positionMsFlow = positionMsFlow,
+                                    durationMsFlow = durationMsFlow,
+                                    onCollapseToList = {
+                                        internalReactionCount += 1
+                                        onCollapseLibraryPlayer()
+                                    },
+                                    onSelectSongOnly = onSelectPlayerSongOnly,
+                                    onPlaySpecificSong = { song ->
+                                        internalReactionCount += 1
+                                        onPlaySpecificSong(song)
+                                    },
+                                    onPlayPauseSelected = { song ->
+                                        internalReactionCount += 1
+                                        onPlayPauseSelectedSong(song)
+                                    },
+                                    onPreviousClick = {
+                                        internalReactionCount += 1
+                                        onPreviousClick()
+                                    },
+                                    onNextClick = {
+                                        internalReactionCount += 1
+                                        onNextClick()
+                                    },
+                                    onShuffleClick = onShuffleClick,
+                                    onRepeatClick = onRepeatClick,
+                                    onSeekSelectedSong = { song, targetMs ->
+                                        internalReactionCount += 1
+                                        onSeekSelectedSong(song, targetMs)
+                                    },
+                                    onToggleFavorite = { song ->
+                                        internalReactionCount += 1
+                                        onToggleFavoriteSong(song.id)
+                                    }
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(SharyDimens.PanelInnerPadding)
+                                ) {
+                                    SharyLibraryContent(
+                                        songs = songs,
+                                        currentSongId = currentSongId,
+                                        favoriteSongIds = favoriteSongIds,
+                                        isSearchActive = isSearchActive,
+                                        searchQuery = searchQuery,
+                                        onSearchQueryChange = onSearchQueryChange,
+                                        recentSearches = recentSearches,
+                                        onSelectRecentSearch = onSelectRecentSearch,
+                                        onRemoveRecentSearch = onRemoveRecentSearch,
+                                        onClearRecentSearches = onClearRecentSearches,
+                                        onCommitSearchEntry = onCommitSearchEntry,
+                                        onSongClick = { song ->
+                                            internalReactionCount += 1
+                                            onSongClick(song)
+                                        },
+                                        onToggleFavorite = { song ->
+                                            internalReactionCount += 1
+                                            onToggleFavoriteSong(song.id)
+                                        },
+                                        onDeleteSong = onDeleteSong
+                                    )
+                                }
+                            }
+                        }
                     } else {
-                        middleContent(triggerVibeReaction)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(SharyDimens.PanelInnerPadding)
+                        ) {
+                            middleContent(triggerVibeReaction)
+                        }
                     }
                 }
             )
 
-            // Полоса из 4 значков перелистывания и механики музыки между средней и нижней областями (в Комнате)
+            // Полоса из 4 значков перелистывания и механики музыки во вкладке «Комната»
             AnimatedVisibility(
                 visible = isRoomTab,
                 enter = fadeIn(animationSpec = tween(durationMillis = 200)),
@@ -214,7 +297,7 @@ fun SharyShellScreen(
                 )
             }
 
-            // 3-я серая область: Нижняя полупрозрачная матовая панель с кругом 70.dp ("+" или Play/Pause)
+            // 3-я серая область: Нижняя панель с кругом 70.dp ("+" или Play/Pause)
             SharyBottomArea(
                 selectedTab = selectedTab,
                 onTabSelect = onTabSelect,
@@ -230,101 +313,110 @@ fun SharyShellScreen(
     }
 }
 
-// Превью 1: 1-е окно «Библиотека» в режиме поиска с недавними запросами и сортировкой
+// Превью 1: Виниловый плеер в 1-м окне с уголком, вращающейся пластинкой, таймлайном и слайдером мини-пластинок
 @Preview(
-    name = "SHARY Library Search & Recent",
+    name = "SHARY Vinyl Player View",
     showBackground = true,
     widthDp = 393,
     heightDp = 851
 )
 @Composable
-private fun SharyShellLibraryWithSongsPreview() {
+private fun SharyShellVinylPlayerPreview() {
     var currentTab by remember { mutableStateOf(SharyTab.LIBRARY) }
-    var searchActive by remember { mutableStateOf(true) }
-    var query by remember { mutableStateOf("") }
-    var recents by remember {
-        mutableStateOf(
-            listOf(
-                "NinjaristicNinja — CHU CHU LOVELY MUNIMUNI",
-                "Midnight Echoes",
-                "Velvet Horizon"
-            )
+    var playerOpen by remember { mutableStateOf(true) }
+    val sampleSongs = remember {
+        listOf(
+            Song("1", "Midnight Echoes", Uri.EMPTY, 178_000L),
+            Song("2", "NinjaristicNinja_CHU_CHU_LOVELY", Uri.EMPTY, 55_000L),
+            Song("3", "Velvet Horizon", Uri.EMPTY, 242_000L)
         )
     }
-    var sampleSongs by remember {
-        mutableStateOf(
-            listOf(
-                Song("1", "NinjaristicNinja — CHU CHU LOVELY", Uri.EMPTY, 205_000L),
-                Song("2", "Midnight Echoes", Uri.EMPTY, 178_000L),
-                Song("3", "Velvet Horizon", Uri.EMPTY, 242_000L)
-            )
-        )
-    }
-    var favIds by remember { mutableStateOf(setOf("1")) }
-    var activeSongId by remember { mutableStateOf<String?>("1") }
+    var favIds by remember { mutableStateOf(setOf<String>()) }
+    var activeSongId by remember { mutableStateOf<String?>("2") }
+    var selectedId by remember { mutableStateOf<String?>("2") }
     var playing by remember { mutableStateOf(true) }
+    val posFlow = remember { MutableStateFlow(18_000L) }
+    val durFlow = remember { MutableStateFlow(55_000L) }
 
     SharyTheme(darkTheme = true) {
         SharyShellScreen(
             selectedTab = currentTab,
-            onTabSelect = { currentTab = it },
+            onTabSelect = { tab ->
+                if (tab == SharyTab.LIBRARY && playerOpen) {
+                    playerOpen = false
+                } else {
+                    currentTab = tab
+                }
+            },
             onAddSongsClick = {},
             songs = sampleSongs,
             currentSongId = activeSongId,
+            playerSelectedSongId = selectedId,
+            isLibraryPlayerOpen = playerOpen,
             favoriteSongIds = favIds,
-            isSearchActive = searchActive,
-            searchQuery = query,
-            onSearchQueryChange = { query = it },
-            recentSearches = recents,
-            onSelectRecentSearch = { query = it },
-            onRemoveRecentSearch = { removed -> recents = recents.filterNot { it == removed } },
-            onClearRecentSearches = { recents = emptyList() },
-            onTopSearchClick = { searchActive = !searchActive },
-            onCloseSearch = {
-                searchActive = false
-                query = ""
-            },
+            positionMsFlow = posFlow,
+            durationMsFlow = durFlow,
             isPlaying = playing,
-            onSongClick = { clicked ->
-                if (activeSongId == clicked.id) {
+            onCollapseLibraryPlayer = { playerOpen = false },
+            onSelectPlayerSongOnly = { s -> selectedId = s.id },
+            onPlaySpecificSong = { s ->
+                selectedId = s.id
+                activeSongId = s.id
+                playing = true
+            },
+            onPlayPauseSelectedSong = { s ->
+                if (activeSongId == s.id) {
                     playing = !playing
                 } else {
-                    activeSongId = clicked.id
+                    activeSongId = s.id
+                    selectedId = s.id
                     playing = true
                 }
             },
+            onSongClick = { clicked ->
+                selectedId = clicked.id
+                activeSongId = clicked.id
+                playing = true
+                playerOpen = true
+            },
             onToggleFavoriteSong = { id ->
                 favIds = if (id in favIds) favIds - id else favIds + id
-            },
-            onDeleteSong = { removed ->
-                sampleSongs = sampleSongs.filterNot { it.id == removed.id }
             },
             onPlayPauseClick = { playing = !playing }
         )
     }
 }
 
-// Превью 2: Пустая «Библиотека» с увеличенным в 2 раза значком отсутствия треков (без стрелки и без текста)
+// Превью 2: Поиск с кирпичиками недавних слов (до 12 шт.) и крестиком очистки строки
 @Preview(
-    name = "SHARY Empty Library",
+    name = "SHARY Library Search Bricks",
     showBackground = true,
     widthDp = 393,
     heightDp = 851
 )
 @Composable
-private fun SharyShellEmptyLibraryPreview() {
+private fun SharyShellLibrarySearchPreview() {
     var currentTab by remember { mutableStateOf(SharyTab.LIBRARY) }
+    var recents by remember {
+        mutableStateOf(
+            listOf("rock", "CHU CHU", "night", "bass", "velvet", "echoes", "synth", "chill")
+        )
+    }
 
     SharyTheme(darkTheme = true) {
         SharyShellScreen(
             selectedTab = currentTab,
             onTabSelect = { currentTab = it },
-            onAddSongsClick = {}
+            onAddSongsClick = {},
+            isSearchActive = true,
+            recentSearches = recents,
+            onRemoveRecentSearch = { removed -> recents = recents.filterNot { it == removed } },
+            onClearRecentSearches = { recents = emptyList() }
         )
     }
 }
 
-// Превью 3: 2-е окно «Комната» со значком Play в круге 70.dp и 4 значками механики музыки
+// Превью 3: 2-е окно «Комната»
 @Preview(
     name = "SHARY Room",
     showBackground = true,
@@ -335,8 +427,6 @@ private fun SharyShellEmptyLibraryPreview() {
 private fun SharyShellRoomPreview() {
     var currentTab by remember { mutableStateOf(SharyTab.ROOM) }
     var playing by remember { mutableStateOf(false) }
-    var shuffle by remember { mutableStateOf(false) }
-    var repeat by remember { mutableStateOf(false) }
 
     SharyTheme(darkTheme = true) {
         SharyShellScreen(
@@ -344,11 +434,7 @@ private fun SharyShellRoomPreview() {
             onTabSelect = { currentTab = it },
             onAddSongsClick = {},
             isPlaying = playing,
-            isShuffleEnabled = shuffle,
-            isRepeatEnabled = repeat,
-            onPlayPauseClick = { playing = !playing },
-            onShuffleClick = { shuffle = !shuffle },
-            onRepeatClick = { repeat = !repeat }
+            onPlayPauseClick = { playing = !playing }
         )
     }
 }
