@@ -39,7 +39,7 @@ object SharyDimens {
     val BottomAreaBarHeight: Dp = 72.dp
 
     // Диаметр центрального круга увеличен в 1.8 раза (было 52.dp -> 52 * 1.8 = 93.6.dp -> 94.dp)
-    val AddButtonSize: Dp = 94.dp
+    val AddButtonSize: Dp = 60.dp
     val BottomNotchInnerRadius: Dp = AddButtonSize / 2 // 47.dp
     val BottomNotchPadding: Dp = 8.dp
 
@@ -76,12 +76,12 @@ object SharyDimens {
     // Размеры значков и зон нажатия (не меньше 48.dp для удобства касания пальцем)
     val BottomNavTouchTargetSize: Dp = 48.dp
     val BottomNavSelectionCircleSize: Dp = 44.dp
-    val BottomNavIconSize: Dp = 24.dp
+    val BottomNavIconSize: Dp = 28.dp
     val CenterCircleIconSize: Dp = 40.dp
     val RoomTransportTouchTargetSize: Dp = 48.dp
     val RoomTransportSelectionCircleSize: Dp = 40.dp
     val RoomTransportIconSize: Dp = 24.dp
 
     // Толщина тонкой плоской рамки полупрозрачных областей
-    val GlassBorderWidth: Dp = 1.dp
+    val GlassBorderWidth: Dp = 0.5.dp
 }
