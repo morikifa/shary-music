@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyThemeTokens
 
-// Область 2 (из 4): Верхняя панель One UI Blur со своим внешним margin от краёв телефона
+// Область 2 (из 4): Верхняя полупрозрачная серая область с умеренным скруглением (16.dp)
 @Composable
 fun SharyTopArea(
     modifier: Modifier = Modifier,
@@ -24,24 +24,13 @@ fun SharyTopArea(
     ),
     content: @Composable BoxScope.() -> Unit = {}
 ) {
-    val glass = SharyThemeTokens.glass
-
-    // Верхние углы повторяют радиус рамки телефона минус margin (40 - 12 = 28.dp)
-    val topShape = RoundedCornerShape(
-        topStart = SharyDimens.PanelOuterRadius,
-        topEnd = SharyDimens.PanelOuterRadius,
-        bottomStart = SharyDimens.PanelAdjacentRadius,
-        bottomEnd = SharyDimens.PanelAdjacentRadius
-    )
+    val surfaces = SharyThemeTokens.surfaces
+    val topShape = RoundedCornerShape(SharyDimens.PanelOuterRadius)
 
     OneUiGlassBox(
         shape = topShape,
-        fillColor = glass.barFill,
-        frostTopColor = glass.barFrostTop,
-        frostBottomColor = glass.barFrostBottom,
-        borderTopColor = glass.barBorderTop,
-        borderBottomColor = glass.barBorderBottom,
-        shadowTintColor = glass.shadowTint,
+        fillColor = surfaces.barFill,
+        borderColor = surfaces.barBorder,
         modifier = modifier
             .padding(outerMargin)
             .fillMaxWidth()

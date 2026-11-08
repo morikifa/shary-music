@@ -1,5 +1,8 @@
 package com.example.sharedmusic.design.screens
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -7,25 +10,28 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.sharedmusic.design.components.SharyBackgroundArea
 import com.example.sharedmusic.design.components.SharyBottomArea
 import com.example.sharedmusic.design.components.SharyMiddleArea
 import com.example.sharedmusic.design.components.SharyTopArea
+import com.example.sharedmusic.design.navigation.SharyTab
 import com.example.sharedmusic.design.theme.SharyTheme
 
-// Базовый каркас экрана SHARY из 4 отдельных областей:
-// 1) Задний фон (SharyBackgroundArea)
-// 2) Верхняя область One UI Blur (SharyTopArea)
-// 3) Средняя область One UI Blur (SharyMiddleArea)
-// 4) Нижняя док-область One UI Blur с вырезом (SharyBottomArea)
+// Базовый экран-каркас SHARY с переключением 4 вкладок и кнопкой «+» для добавления песен
 @Composable
 fun SharyShellScreen(
+    selectedTab: SharyTab,
+    onTabSelect: (SharyTab) -> Unit,
+    onAddSongsClick: () -> Unit,
     modifier: Modifier = Modifier,
-    topContent: @Composable BoxScope.() -> Unit = {},
-    middleContent: @Composable BoxScope.() -> Unit = {},
-    bottomContent: @Composable BoxScope.() -> Unit = {}
+    topContent: @Composable BoxScope.(SharyTab) -> Unit = {},
+    middleContent: @Composable BoxScope.(SharyTab) -> Unit = {}
 ) {
     SharyBackgroundArea(modifier = modifier) {
         Column(
@@ -33,46 +39,94 @@ fun SharyShellScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.systemBars)
         ) {
-            SharyTopArea(
-                content = topContent
-            )
+            SharyTopArea {
+                Crossfade(
+                    targetState = selectedTab,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "topTabCrossfade"
+                ) { tab ->
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        topContent(tab)
+                    }
+                }
+            }
 
             SharyMiddleArea(
-                modifier = Modifier.weight(1f),
-                content = middleContent
-            )
+                modifier = Modifier.weight(1f)
+            ) {
+                Crossfade(
+                    targetState = selectedTab,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "middleTabCrossfade"
+                ) { tab ->
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        middleContent(tab)
+                    }
+                }
+            }
 
             SharyBottomArea(
-                content = bottomContent
+                selectedTab = selectedTab,
+                onTabSelect = onTabSelect,
+                onAddSongsClick = onAddSongsClick
             )
         }
     }
 }
 
-// Предпросмотр каркаса 4 областей в тёмной теме (Black #222323 + Cherry #411018 + Milk #FFFDF4)
+// Предпросмотр каркаса и нижней навигации в тёмной теме (можно кликать по вкладкам в Interactive Preview)
 @Preview(
-    name = "SHARY Shell — Dark",
+    name = "SHARY — Тёмная тема (Библиотека)",
     widthDp = 375,
     heightDp = 812,
     showBackground = true
 )
 @Composable
-private fun SharyShellDarkPreview() {
+private fun SharyShellDarkLibraryPreview() {
+    var currentTab by remember { mutableStateOf(SharyTab.LIBRARY) }
     SharyTheme(darkTheme = true) {
-        SharyShellScreen()
+        SharyShellScreen(
+            selectedTab = currentTab,
+            onTabSelect = { currentTab = it },
+            onAddSongsClick = {}
+        )
     }
 }
 
-// Предпросмотр каркаса 4 областей в светлой теме (Milk #FFFDF4 + Black #222323 + Cherry #411018)
+// Предпросмотр выбранной вкладки «Комната» с полупрозрачным кругом Cherry
 @Preview(
-    name = "SHARY Shell — Light",
+    name = "SHARY — Тёмная тема (Комната)",
+    widthDp = 375,
+    heightDp = 812,
+    showBackground = true
+)
+@Composable
+private fun SharyShellDarkRoomPreview() {
+    var currentTab by remember { mutableStateOf(SharyTab.ROOM) }
+    SharyTheme(darkTheme = true) {
+        SharyShellScreen(
+            selectedTab = currentTab,
+            onTabSelect = { currentTab = it },
+            onAddSongsClick = {}
+        )
+    }
+}
+
+// Предпросмотр каркаса и нижней навигации в светлой теме
+@Preview(
+    name = "SHARY — Светлая тема",
     widthDp = 375,
     heightDp = 812,
     showBackground = true
 )
 @Composable
 private fun SharyShellLightPreview() {
+    var currentTab by remember { mutableStateOf(SharyTab.LIBRARY) }
     SharyTheme(darkTheme = false) {
-        SharyShellScreen()
+        SharyShellScreen(
+            selectedTab = currentTab,
+            onTabSelect = { currentTab = it },
+            onAddSongsClick = {}
+        )
     }
 }

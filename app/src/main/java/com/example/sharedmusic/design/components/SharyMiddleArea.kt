@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyThemeTokens
 
-// Область 3 (из 4): Средняя основная область One UI Blur со своим margin от краёв экрана и соседних панелей
+// Область 3 (из 4): Средняя полупрозрачная серая область с умеренным скруглением (16.dp)
+// и острым правым верхним углом (topEnd = 0.dp), как на референсе
 @Composable
 fun SharyMiddleArea(
     modifier: Modifier = Modifier,
@@ -18,23 +20,24 @@ fun SharyMiddleArea(
         start = SharyDimens.ScreenOuterMargin,
         top = SharyDimens.TopToMiddleGap,
         end = SharyDimens.ScreenOuterMargin,
-        bottom = SharyDimens.MiddleToBottomGap
+        bottom = SharyDimens.MiddleToAddButtonGap
     ),
     content: @Composable BoxScope.() -> Unit = {}
 ) {
-    val glass = SharyThemeTokens.glass
+    val surfaces = SharyThemeTokens.surfaces
 
-    // Внешний радиус 28.dp = внутренний радиус будущих карточек (16.dp) + внутренний padding (12.dp)
-    val middleShape = RoundedCornerShape(SharyDimens.PanelOuterRadius)
+    // Три угла скруглены на 16.dp, правый верхний угол заострён (0.dp)
+    val middleShape = RoundedCornerShape(
+        topStart = SharyDimens.PanelOuterRadius,
+        topEnd = 0.dp,
+        bottomEnd = SharyDimens.PanelOuterRadius,
+        bottomStart = SharyDimens.PanelOuterRadius
+    )
 
     OneUiGlassBox(
         shape = middleShape,
-        fillColor = glass.middleFill,
-        frostTopColor = glass.middleFrostTop,
-        frostBottomColor = glass.middleFrostBottom,
-        borderTopColor = glass.middleBorderTop,
-        borderBottomColor = glass.middleBorderBottom,
-        shadowTintColor = glass.shadowTint,
+        fillColor = surfaces.middleFill,
+        borderColor = surfaces.middleBorder,
         modifier = modifier
             .padding(outerMargin)
             .fillMaxWidth(),
