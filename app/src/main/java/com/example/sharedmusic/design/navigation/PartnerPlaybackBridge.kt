@@ -3,9 +3,12 @@ package com.example.sharedmusic.design.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import com.example.sharedmusic.logic.model.RemotePlaybackCommand
+import com.example.sharedmusic.logic.model.Song
 import com.example.sharedmusic.logic.room.RoomController
 import com.example.sharedmusic.logic.viewmodel.MusicViewModel
 import kotlinx.coroutines.delay
@@ -13,14 +16,23 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 
-// Сохранённый мост синхронизации партнёра между локальным плеером (MusicViewModel) и комнатой (RoomController):
-// будет подключён к новому интерфейсу на этапе подвязки кнопок и функционала
+// Единый мост синхронизации партнёра между локальным плеером (MusicViewModel) и комнатой (RoomController):
+// - публикует Play/Pause/Seek в Firebase для админа/подадмина;
+// - автоматически скачивает во временный кэш и запускает удалённый трек у всех слушателей комнаты;
+// - управляет автопереходом треков как внутри Комнаты, так и в локальной Библиотеке.
 @Composable
 fun PartnerPlaybackBridge(
     musicViewModel: MusicViewModel,
-    connectionManager: RoomController
+    connectionManager: RoomController,
+    userLibrarySongs: List<Song>,
+    isRepeatEnabled: Boolean,
+    isShuffleEnabled: Boolean
 ) {
     val remoteScope = rememberCoroutineScope()
+
+    val latestLibrarySongs by rememberUpdatedState(userLibrarySongs)
+    val latestRepeat by rememberUpdatedState(isRepeatEnabled)
+    val latestShuffle by rememberUpdatedState(isShuffleEnabled)
 
     val latestRemoteCommand = remember {
         AtomicReference<RemotePlaybackCommand?>(null)
@@ -31,38 +43,63 @@ fun PartnerPlaybackBridge(
     }
 
     DisposableEffect(musicViewModel, connectionManager) {
-        // Локальный Play / Pause / Seek отправляет состояние в Firebase
+        // Локальный Play / Pause / Seek отправляет состояние в Firebase, если у пользователя есть права
         musicViewModel.setPlaybackPublisher { song, positionMs, isPlaying ->
-            connectionManager.publishPlaybackState(
-                song = song,
-                positionMs = positionMs,
-                isPlaying = isPlaying
-            )
+            if (connectionManager.currentRoomCode != null && connectionManager.canControlPlayback()) {
+                connectionManager.publishPlaybackState(
+                    song = song,
+                    positionMs = positionMs,
+                    isPlaying = isPlaying
+                )
+            }
         }
 
-        // Автопереход к следующему треку плейлиста комнаты
+        // Автопереход по окончании трека (в Комнате и вне Комнаты)
         musicViewModel.setOnTrackEnded { ended ->
-            if (connectionManager.currentRoomCode == null) return@setOnTrackEnded
-            if (!connectionManager.canControlPlayback()) return@setOnTrackEnded
+            if (connectionManager.currentRoomCode != null) {
+                if (!connectionManager.canControlPlayback()) return@setOnTrackEnded
 
-            val localSongs = musicViewModel.songs.value
-            val playlist = connectionManager.roomTracks.mapNotNull { track ->
-                localSongs.firstOrNull {
-                    it.id == track.id ||
-                        it.title.trim().equals(
-                            track.title.trim(),
-                            ignoreCase = true
-                        )
+                val localSongs = musicViewModel.songs.value
+                val playlist = connectionManager.roomTracks.mapNotNull { track ->
+                    localSongs.firstOrNull {
+                        it.id == track.id ||
+                            it.title.trim().equals(track.title.trim(), ignoreCase = true)
+                    }
+                }
+                if (playlist.isEmpty()) return@setOnTrackEnded
+
+                when {
+                    latestRepeat -> musicViewModel.playSong(ended)
+                    latestShuffle && playlist.size > 1 -> {
+                        val candidates = playlist.filter { it.id != ended.id }
+                        musicViewModel.playSong(candidates.random())
+                    }
+                    else -> {
+                        val next = musicViewModel.nextSongAfter(ended.id, playlist) ?: return@setOnTrackEnded
+                        musicViewModel.playSong(next)
+                    }
+                }
+            } else {
+                val playlist = latestLibrarySongs.ifEmpty { musicViewModel.songs.value }
+                if (playlist.isEmpty()) return@setOnTrackEnded
+
+                when {
+                    latestRepeat -> musicViewModel.playSong(ended)
+                    latestShuffle && playlist.size > 1 -> {
+                        val candidates = playlist.filter { it.id != ended.id }
+                        musicViewModel.playSong(candidates.random())
+                    }
+                    else -> {
+                        val next = musicViewModel.nextSongAfter(ended.id, playlist)
+                        if (next != null) {
+                            musicViewModel.playSong(next)
+                        }
+                    }
                 }
             }
-            if (playlist.isEmpty()) return@setOnTrackEnded
-
-            val next = musicViewModel.nextSongAfter(ended.id, playlist)
-                ?: return@setOnTrackEnded
-            musicViewModel.playSong(next)
         }
 
-        // Приём удалённых команд воспроизведения и автоскачивание недостающего трека
+        // Приём удалённых команд воспроизведения и автоскачивание недостающего трека у слушателей комнаты
         connectionManager.setPlaybackListener { command ->
             latestRemoteCommand.set(command)
 
@@ -90,7 +127,8 @@ fun PartnerPlaybackBridge(
                                 }
 
                                 val track = connectionManager.roomTracks.firstOrNull {
-                                    it.id == trackId
+                                    it.id == trackId ||
+                                        it.title.trim().equals(latest.title.trim(), ignoreCase = true)
                                 }
 
                                 if (track != null && !connectionManager.isBusy) {
@@ -136,7 +174,12 @@ fun PartnerPlaybackBridge(
         while (true) {
             delay(3_000L)
             val song = musicViewModel.currentSong.value
-            if (song != null && musicViewModel.isPlaying.value) {
+            if (
+                song != null &&
+                musicViewModel.isPlaying.value &&
+                connectionManager.currentRoomCode != null &&
+                connectionManager.canControlPlayback()
+            ) {
                 connectionManager.publishHeartbeat(
                     song = song,
                     positionMs = musicViewModel.positionMs.value

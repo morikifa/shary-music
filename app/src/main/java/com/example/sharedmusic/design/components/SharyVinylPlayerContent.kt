@@ -88,7 +88,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sharedmusic.R
-import com.example.sharedmusic.design.theme.SharyCherry
+import com.example.sharedmusic.design.theme.SharyBlack
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyMilk
 import com.example.sharedmusic.design.theme.SharyThemeTokens
@@ -156,6 +156,7 @@ fun SharyVinylPlayerContent(
 
     // Живое превью позиции в мс во время ручного вращения виниловой пластинки пальцем
     var vinylScratchPreviewMs by remember(displayedSong.id) { mutableStateOf<Long?>(null) }
+    val vinylRotationDeg = remember { mutableFloatStateOf(0f) }
 
     val pagerState = rememberPagerState(
         initialPage = selectedIndex,
@@ -212,6 +213,7 @@ fun SharyVinylPlayerContent(
                     isSpinning = isSelectedPlaying,
                     isSelectedSongCurrent = isSelectedSongCurrent,
                     fallbackDurationMs = fallbackDurationMs,
+                    rotationDeg = vinylRotationDeg,
                     positionMsFlow = positionMsFlow,
                     durationMsFlow = durationMsFlow,
                     onScratchPreviewMs = { previewMs -> vinylScratchPreviewMs = previewMs },
@@ -296,6 +298,10 @@ fun SharyVinylPlayerContent(
                 externalScratchMs = vinylScratchPreviewMs,
                 isSelectedSongCurrent = isSelectedSongCurrent,
                 fallbackDurationMs = fallbackDurationMs,
+                onScrubRotateDegrees = { deltaDeg ->
+                    val next = (vinylRotationDeg.floatValue + deltaDeg) % 360f
+                    vinylRotationDeg.floatValue = if (next < 0f) next + 360f else next
+                },
                 onSeekToMs = { targetMs -> onSeekSelectedSong(displayedSong, targetMs) },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -389,7 +395,7 @@ fun SharyVinylPlayerContent(
     }
 }
 
-private object TopRightCornerTriangleShape : Shape {
+internal object TopRightCornerTriangleShape : Shape {
     override fun createOutline(
         size: Size,
         layoutDirection: LayoutDirection,
@@ -475,6 +481,7 @@ private fun SharySpinningVinylDisc(
     isSpinning: Boolean,
     isSelectedSongCurrent: Boolean,
     fallbackDurationMs: Long,
+    rotationDeg: androidx.compose.runtime.MutableFloatState,
     positionMsFlow: StateFlow<Long>,
     durationMsFlow: StateFlow<Long>,
     onScratchPreviewMs: (Long?) -> Unit,
@@ -485,7 +492,6 @@ private fun SharySpinningVinylDisc(
     val density = LocalDensity.current
     val minDeadZonePx = with(density) { 10.dp.toPx() }
 
-    val rotationDeg = remember { mutableFloatStateOf(0f) }
     var isFingerScratching by remember { mutableStateOf(false) }
 
     val latestIsCurrent by rememberUpdatedState(isSelectedSongCurrent)
@@ -738,7 +744,7 @@ private fun SharySpinningVinylDisc(
 }
 
 // Строит замкнутую дорожку пластинки: плавные волны по окружности + острый зубчатый зигзаг-импульс (без плоских полок!)
-private fun buildSharpSpikyVinylGroove(
+internal fun buildSharpSpikyVinylGroove(
     cx: Float,
     cy: Float,
     ringIndex: Int,
@@ -793,6 +799,7 @@ private fun PlayerTimelineSection(
     externalScratchMs: Long?,
     isSelectedSongCurrent: Boolean,
     fallbackDurationMs: Long,
+    onScrubRotateDegrees: (Float) -> Unit,
     onSeekToMs: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -812,6 +819,7 @@ private fun PlayerTimelineSection(
 
     val latestTotalDuration by rememberUpdatedState(totalDurationMs)
     val latestOnSeek by rememberUpdatedState(onSeekToMs)
+    val latestOnRotate by rememberUpdatedState(onScrubRotateDegrees)
 
     val currentPosMs = when {
         isDragging -> (dragFraction * totalDurationMs).toLong()
@@ -853,7 +861,10 @@ private fun PlayerTimelineSection(
                         },
                         onHorizontalDrag = { change, _ ->
                             change.consume()
-                            dragFraction = (change.position.x / barWidthPx).coerceIn(0f, 1f)
+                            val prevFrac = dragFraction
+                            val nextFrac = (change.position.x / barWidthPx).coerceIn(0f, 1f)
+                            dragFraction = nextFrac
+                            latestOnRotate((nextFrac - prevFrac) * 720f)
                         },
                         onDragEnd = {
                             val dur = latestTotalDuration
@@ -1140,15 +1151,15 @@ private fun MiniSongPlateCard(
         if (isCentered) {
             Brush.linearGradient(
                 colors = listOf(
-                    lerp(SharyCherry, SharyMilk, 0.34f).copy(alpha = 0.88f),
-                    lerp(SharyCherry, SharyMilk, 0.52f).copy(alpha = 0.82f)
+                    lerp(SharyBlack, SharyMilk, 0.34f).copy(alpha = 0.90f),
+                    lerp(SharyBlack, SharyMilk, 0.56f).copy(alpha = 0.84f)
                 )
             )
         } else {
             Brush.linearGradient(
                 colors = listOf(
-                    lerp(SharyCherry, SharyMilk, 0.24f).copy(alpha = 0.72f),
-                    lerp(SharyCherry, SharyMilk, 0.10f).copy(alpha = 0.68f)
+                    lerp(SharyBlack, SharyMilk, 0.24f).copy(alpha = 0.76f),
+                    lerp(SharyBlack, SharyMilk, 0.10f).copy(alpha = 0.72f)
                 )
             )
         }
