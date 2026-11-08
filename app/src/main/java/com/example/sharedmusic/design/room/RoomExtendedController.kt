@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import com.example.sharedmusic.design.navigation.LocalUserProfile
@@ -38,7 +39,7 @@ data class RoomChatMessage(
     val timestampMs: Long
 )
 
-// Расширенный контроллер функций комнаты (аватарки участников, чат, кик, передача главного админа, смена пароля, удаление комнаты)
+// Расширенный контроллер функций комнаты (аватарки участников, самовосстановление присутствия, чат, кик, права админов, смена пароля, удаление комнаты)
 // Работает поверх RoomController партнёра через общую Firebase БД без единого изменения файлов в logic/
 class RoomExtendedController(
     val roomController: RoomController
@@ -70,12 +71,39 @@ class RoomExtendedController(
     private var roomInfoWatchListener: ValueEventListener? = null
     private var seenRoomInfoOnce = false
 
+    private var selfDeviceWatchRef: DatabaseReference? = null
+    private var selfDeviceWatchListener: ValueEventListener? = null
+    private var connectedWatchRef: DatabaseReference? = null
+    private var connectedWatchListener: ValueEventListener? = null
+    private var latestLocalProfileSnapshot: LocalUserProfile = LocalUserProfile()
+
     val myUid: String?
         get() = roomController.auth.currentUser?.uid
 
-    // Главный админ ВСЕГДА располагается первым слева, далее подадмины, далее обычные участники
-    fun sortedParticipants(): List<RoomDevice> {
-        return roomController.connectedDevices.sortedWith(
+    // Главный админ ВСЕГДА располагается первым слева, далее подадмины, далее обычные участники.
+    // Гарантирует присутствие самого пользователя, пока он находится в активной комнате (полоса участников никогда не пустеет!).
+    fun sortedParticipants(localProfile: LocalUserProfile = latestLocalProfileSnapshot): List<RoomDevice> {
+        val rawDevices = roomController.connectedDevices.toList()
+        val currentCode = roomController.currentRoomCode
+        val currentUid = myUid
+
+        val merged = if (currentCode != null) {
+            val selfKey = currentUid ?: "local_self"
+            val hasSelf = rawDevices.any { it.id == selfKey }
+            if (hasSelf) {
+                rawDevices
+            } else {
+                rawDevices + RoomDevice(
+                    id = selfKey,
+                    name = localProfile.displayName.ifBlank { roomController.getDeviceName() },
+                    role = roomController.myRole
+                )
+            }
+        } else {
+            rawDevices
+        }
+
+        return merged.sortedWith(
             compareBy<RoomDevice> { device ->
                 when (device.role) {
                     RoomRole.ADMIN -> 0
@@ -110,6 +138,7 @@ class RoomExtendedController(
     }
 
     fun publishOwnProfile(localProfile: LocalUserProfile) {
+        latestLocalProfileSnapshot = localProfile
         val code = roomController.currentRoomCode ?: return
         val uid = myUid ?: return
         val ref = roomController.database
@@ -125,6 +154,42 @@ class RoomExtendedController(
         )
         ref.onDisconnect().removeValue()
         ref.setValue(payload)
+    }
+
+    // Восстанавливает запись устройства в Firebase после кратковременного обрыва сети (например, при сворачивании приложения или шаринге кода)
+    private fun ensureOwnPresenceRestored(code: String) {
+        if (roomController.currentRoomCode != code) return
+        val uid = myUid ?: return
+        val roomRef = roomController.database.child("rooms").child(code)
+
+        roomRef.child("info").get().addOnSuccessListener { infoSnap ->
+            if (!infoSnap.exists() || roomController.currentRoomCode != code) return@addOnSuccessListener
+            if (infoSnap.child("deleted").getValue(Boolean::class.java) == true) return@addOnSuccessListener
+
+            roomRef.child("kicked").child(uid).get().addOnSuccessListener { kickSnap ->
+                if (kickSnap.exists() || roomController.currentRoomCode != code) return@addOnSuccessListener
+
+                val devRef = roomRef.child("devices").child(uid)
+                devRef.get().addOnSuccessListener { devSnap ->
+                    if (!devSnap.exists() && roomController.currentRoomCode == code) {
+                        val adminInRoom = infoSnap.child("adminUid").getValue(String::class.java)
+                        val roleToRestore = if (adminInRoom == uid) {
+                            RoomRole.ADMIN
+                        } else {
+                            roomController.myRole
+                        }
+                        val payload = mapOf(
+                            "name" to roomController.getDeviceName(),
+                            "joinedAt" to System.currentTimeMillis(),
+                            "role" to roleToRestore.name
+                        )
+                        devRef.onDisconnect().removeValue()
+                        devRef.setValue(payload)
+                        publishOwnProfile(latestLocalProfileSnapshot)
+                    }
+                }
+            }
+        }
     }
 
     fun sendChatMessage(rawText: String, localProfile: LocalUserProfile) {
@@ -160,7 +225,7 @@ class RoomExtendedController(
     fun kickParticipant(target: RoomDevice) {
         val code = roomController.currentRoomCode ?: return
         if (!canKickParticipant(target)) {
-            toastNotice = "Удалять участников могут только админ и подадмин"
+            toastNotice = "Удалять участников могут только админы"
             return
         }
 
@@ -213,18 +278,14 @@ class RoomExtendedController(
         }
     }
 
-    // Обновление режима прав и вместимости комнаты главным админом
-    fun updateRoomSettings(permissionMode: RoomPermissionMode, maxCapacity: Int) {
+    // Обновление режима прав управления музыкой главным админом (без лимита вместимости)
+    fun updateRoomPermissionMode(permissionMode: RoomPermissionMode) {
         val code = roomController.currentRoomCode ?: return
         if (roomController.myRole != RoomRole.ADMIN) return
 
-        val clampedCap = maxCapacity.coerceIn(
-            RoomController.MIN_CAPACITY,
-            RoomController.MAX_CAPACITY
-        )
         val updates = mapOf<String, Any>(
             "permissionMode" to permissionMode.name.lowercase(),
-            "maxCapacity" to clampedCap
+            "maxCapacity" to RoomController.MAX_CAPACITY
         )
         roomController.database
             .child("rooms")
@@ -232,11 +293,11 @@ class RoomExtendedController(
             .child("info")
             .updateChildren(updates)
             .addOnSuccessListener {
-                toastNotice = "Настройки комнаты сохранены"
+                toastNotice = "Права управления сохранены"
             }
     }
 
-    // Полное удаление всей комнаты (доступно ТОЛЬКО главному админу, подадмин удалить комнату не может)
+    // Полное удаление всей комнаты (доступно ТОЛЬКО главному админу)
     fun deleteEntireRoom(onAfterLeave: () -> Unit = {}) {
         val code = roomController.currentRoomCode ?: return
         if (roomController.myRole != RoomRole.ADMIN) {
@@ -246,7 +307,6 @@ class RoomExtendedController(
 
         val roomRef = roomController.database.child("rooms").child(code)
         detachExtendedListeners()
-        // Сначала выходим локально, затем удаляем узел комнаты целиком, чтобы все участники вышли
         roomController.leaveRoom()
         roomRef.child("info").child("deleted").setValue(true)
         roomRef.removeValue()
@@ -305,6 +365,7 @@ class RoomExtendedController(
         localProfile: LocalUserProfile,
         onForcedExit: (String) -> Unit
     ) {
+        latestLocalProfileSnapshot = localProfile
         if (observedCode == code) return
         detachExtendedListeners()
         observedCode = code
@@ -316,7 +377,6 @@ class RoomExtendedController(
         val roomRef = roomController.database.child("rooms").child(code)
         val uid = myUid
 
-        // Снимаем старую метку кика для себя при повторном входе
         if (uid != null) {
             roomRef.child("kicked").child(uid).removeValue()
         }
@@ -398,7 +458,7 @@ class RoomExtendedController(
         chatListener = cListener
         cRef.addValueEventListener(cListener)
 
-        // 3. Слушаем принудительное удаление (кик) текущего пользователя
+        // 3. Слушаем принудительное удаление (кик) и самовосстанавливаем присутствие после сетевых скачков
         if (uid != null) {
             val kRef = roomRef.child("kicked").child(uid)
             val kListener = object : ValueEventListener {
@@ -417,6 +477,39 @@ class RoomExtendedController(
             kickRef = kRef
             kickListener = kListener
             kRef.addValueEventListener(kListener)
+
+            var sawOwnDeviceOnce = false
+            val selfDevRef = roomRef.child("devices").child(uid)
+            val selfDevListener = object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    if (roomController.currentRoomCode != code) return
+                    if (snapshot.exists()) {
+                        sawOwnDeviceOnce = true
+                    } else if (sawOwnDeviceOnce) {
+                        ensureOwnPresenceRestored(code)
+                    }
+                }
+
+                override fun onCancelled(error: DatabaseError) {}
+            }
+            selfDeviceWatchRef = selfDevRef
+            selfDeviceWatchListener = selfDevListener
+            selfDevRef.addValueEventListener(selfDevListener)
+
+            val connRef = roomController.database.child(".info").child("connected")
+            val connListener = object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    val connected = snapshot.getValue(Boolean::class.java) == true
+                    if (connected && roomController.currentRoomCode == code) {
+                        ensureOwnPresenceRestored(code)
+                    }
+                }
+
+                override fun onCancelled(error: DatabaseError) {}
+            }
+            connectedWatchRef = connRef
+            connectedWatchListener = connListener
+            connRef.addValueEventListener(connListener)
         }
 
         // 4. Слушаем полное удаление комнаты главным админом
@@ -447,16 +540,22 @@ class RoomExtendedController(
         chatListener?.let { chatRef?.removeEventListener(it) }
         kickListener?.let { kickRef?.removeEventListener(it) }
         roomInfoWatchListener?.let { roomInfoWatchRef?.removeEventListener(it) }
+        selfDeviceWatchListener?.let { selfDeviceWatchRef?.removeEventListener(it) }
+        connectedWatchListener?.let { connectedWatchRef?.removeEventListener(it) }
 
         profilesListener = null
         chatListener = null
         kickListener = null
         roomInfoWatchListener = null
+        selfDeviceWatchListener = null
+        connectedWatchListener = null
 
         profilesRef = null
         chatRef = null
         kickRef = null
         roomInfoWatchRef = null
+        selfDeviceWatchRef = null
+        connectedWatchRef = null
         observedCode = null
 
         participantProfiles.clear()
@@ -474,13 +573,14 @@ fun rememberRoomExtendedController(
 ): RoomExtendedController {
     val ext = remember(roomController) { RoomExtendedController(roomController) }
     val roomCode = roomController.currentRoomCode
+    val latestOnForcedExit by rememberUpdatedState(onForcedExit)
 
     LaunchedEffect(roomCode) {
         if (roomCode != null) {
             ext.attachToRoom(
                 code = roomCode,
                 localProfile = localProfile,
-                onForcedExit = onForcedExit
+                onForcedExit = { msg -> latestOnForcedExit(msg) }
             )
         } else {
             ext.detachExtendedListeners()

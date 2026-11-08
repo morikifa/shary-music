@@ -1,14 +1,19 @@
 package com.example.sharedmusic.design.theme
 
+import android.app.Activity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 
-// Цветовая схема Material 3 для тёмной темы строго на базе Black (#222323) и Milk (#FFFDF4)
+// Цветовая схема Material 3 для тёмной/графитовой темы на базе Black (#222323) и Milk (#FFFDF4)
 private val SharyDarkColorScheme = darkColorScheme(
     primary = SharyMilk,
     onPrimary = SharyBlack,
@@ -25,7 +30,7 @@ private val SharyDarkColorScheme = darkColorScheme(
     outline = SharyMilk.copy(alpha = 0.16f)
 )
 
-// Цветовая схема Material 3 для светлой темы строго на базе Milk (#FFFDF4) и Black (#222323)
+// Цветовая схема Material 3 для светлой темы на базе Milk (#FFFDF4) и Black (#222323)
 private val SharyLightColorScheme = lightColorScheme(
     primary = SharyBlack,
     onPrimary = SharyMilk,
@@ -50,22 +55,34 @@ object SharyThemeTokens {
         get() = LocalSharySurfacePalette.current
 }
 
-// Корневая обёртка темы SHARY (по умолчанию тёмная тема Black #222323 + Milk #FFFDF4)
+// Корневая обёртка темы SHARY с поддержкой 3 режимов: Тёмная, Серая (текущая) и Светлая
 @Composable
 fun SharyTheme(
     darkTheme: Boolean = true,
+    themeMode: SharyThemeMode? = null,
     preset: SharyColorPreset = SharyColorPreset.MILK_BLACK,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when (preset) {
-        SharyColorPreset.MILK_BLACK -> {
-            if (darkTheme) SharyDarkColorScheme else SharyLightColorScheme
+    val resolvedMode = themeMode ?: if (darkTheme) SharyThemeMode.GRAY else SharyThemeMode.LIGHT
+
+    val surfacePalette = when (preset) {
+        SharyColorPreset.MILK_BLACK -> when (resolvedMode) {
+            SharyThemeMode.DARK -> TrueDarkMilkBlackSurfacePalette
+            SharyThemeMode.GRAY -> DarkMilkBlackSurfacePalette
+            SharyThemeMode.LIGHT -> LightMilkBlackSurfacePalette
         }
     }
 
-    val surfacePalette = when (preset) {
-        SharyColorPreset.MILK_BLACK -> {
-            if (darkTheme) DarkMilkBlackSurfacePalette else LightMilkBlackSurfacePalette
+    val colorScheme = if (surfacePalette.isLight) SharyLightColorScheme else SharyDarkColorScheme
+
+    val view = LocalView.current
+    val isPreview = LocalInspectionMode.current
+    if (!isPreview) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = surfacePalette.isLight
+            controller.isAppearanceLightNavigationBars = surfacePalette.isLight
         }
     }
 

@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
 import com.example.sharedmusic.logic.model.RemotePlaybackCommand
 import com.example.sharedmusic.logic.model.Song
 import com.example.sharedmusic.logic.room.RoomController
@@ -17,8 +18,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 
 // Единый мост синхронизации партнёра между локальным плеером (MusicViewModel) и комнатой (RoomController):
-// - публикует Play/Pause/Seek в Firebase для админа/подадмина;
-// - автоматически скачивает во временный кэш и запускает удалённый трек у всех слушателей комнаты;
+// - публикует Play/Pause/Seek в Firebase для админов;
+// - автоматически скачивает во временный кэш и запускает удалённый трек у слушателей с учётом настроек «Только по Wi-Fi» и «Только безопасные MP3»;
 // - управляет автопереходом треков как внутри Комнаты, так и в локальной Библиотеке.
 @Composable
 fun PartnerPlaybackBridge(
@@ -26,13 +27,20 @@ fun PartnerPlaybackBridge(
     connectionManager: RoomController,
     userLibrarySongs: List<Song>,
     isRepeatEnabled: Boolean,
-    isShuffleEnabled: Boolean
+    isShuffleEnabled: Boolean,
+    wifiOnlyTransfers: Boolean = false,
+    onlySafeMp3Files: Boolean = false,
+    onBlockedNotice: (String) -> Unit = {}
 ) {
+    val appContext = LocalContext.current.applicationContext
     val remoteScope = rememberCoroutineScope()
 
     val latestLibrarySongs by rememberUpdatedState(userLibrarySongs)
     val latestRepeat by rememberUpdatedState(isRepeatEnabled)
     val latestShuffle by rememberUpdatedState(isShuffleEnabled)
+    val latestWifiOnly by rememberUpdatedState(wifiOnlyTransfers)
+    val latestSafeMp3Only by rememberUpdatedState(onlySafeMp3Files)
+    val latestOnBlocked by rememberUpdatedState(onBlockedNotice)
 
     val latestRemoteCommand = remember {
         AtomicReference<RemotePlaybackCommand?>(null)
@@ -43,7 +51,6 @@ fun PartnerPlaybackBridge(
     }
 
     DisposableEffect(musicViewModel, connectionManager) {
-        // Локальный Play / Pause / Seek отправляет состояние в Firebase, если у пользователя есть права
         musicViewModel.setPlaybackPublisher { song, positionMs, isPlaying ->
             if (connectionManager.currentRoomCode != null && connectionManager.canControlPlayback()) {
                 connectionManager.publishPlaybackState(
@@ -54,7 +61,6 @@ fun PartnerPlaybackBridge(
             }
         }
 
-        // Автопереход по окончании трека (в Комнате и вне Комнаты)
         musicViewModel.setOnTrackEnded { ended ->
             if (connectionManager.currentRoomCode != null) {
                 if (!connectionManager.canControlPlayback()) return@setOnTrackEnded
@@ -99,7 +105,6 @@ fun PartnerPlaybackBridge(
             }
         }
 
-        // Приём удалённых команд воспроизведения и автоскачивание недостающего трека у слушателей комнаты
         connectionManager.setPlaybackListener { command ->
             latestRemoteCommand.set(command)
 
@@ -110,6 +115,11 @@ fun PartnerPlaybackBridge(
                 if (pendingRemoteTracks.add(trackId)) {
                     remoteScope.launch {
                         try {
+                            if (latestWifiOnly && !AppSettingsStore.isWifiConnected(appContext)) {
+                                latestOnBlocked("Ожидание Wi-Fi для загрузки трека комнаты")
+                                return@launch
+                            }
+
                             repeat(120) {
                                 val latest = latestRemoteCommand.get()
                                     ?: return@launch
@@ -132,7 +142,18 @@ fun PartnerPlaybackBridge(
                                 }
 
                                 if (track != null && !connectionManager.isBusy) {
+                                    if (latestSafeMp3Only && !AppSettingsStore.isSafeMp3RoomTrackMetadata(track)) {
+                                        latestOnBlocked("Трек пропущен: разрешены только безопасные MP3")
+                                        return@launch
+                                    }
+
                                     connectionManager.downloadTrack(track) { file ->
+                                        if (latestSafeMp3Only && !AppSettingsStore.isSafeMp3File(file)) {
+                                            runCatching { file.delete() }
+                                            latestOnBlocked("Файл отклонён проверкой безопасности MP3")
+                                            return@downloadTrack
+                                        }
+
                                         musicViewModel.addSongFromFile(
                                             file = file,
                                             title = track.title,
@@ -169,7 +190,6 @@ fun PartnerPlaybackBridge(
         }
     }
 
-    // Раз в 3 секунды ведущее устройство отправляет контрольную позицию трека
     LaunchedEffect(connectionManager, musicViewModel) {
         while (true) {
             delay(3_000L)

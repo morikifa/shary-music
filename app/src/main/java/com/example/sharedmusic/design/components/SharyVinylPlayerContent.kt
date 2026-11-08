@@ -351,7 +351,7 @@ fun SharyVinylPlayerContent(
                     val isCurrentlyPlayingPlate = plateSong.id == currentSongId && isPlaying
 
                     MiniSongPlateCard(
-                        song = plateSong,
+                        title = plateSong.title,
                         coverBitmap = plateMeta?.coverBitmap,
                         isCentered = isCentered,
                         isPlayingPlate = isCurrentlyPlayingPlate,
@@ -465,7 +465,7 @@ private fun PlayerTopRightCornerButton(
             contentAlignment = Alignment.Center
         ) {
             SharyChevronDownIcon(
-                tint = SharyMilk,
+                tint = surfaces.onAccent,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -1028,7 +1028,7 @@ private fun PlayerTransportControlsRow(
         ) {
             SharyPlayPauseIcon(
                 isPlaying = isPlaying,
-                tint = SharyMilk,
+                tint = surfaces.onAccent,
                 modifier = Modifier.size(26.dp)
             )
         }
@@ -1129,13 +1129,14 @@ private fun PlayerSmallIconButton(
 }
 
 @Composable
-private fun MiniSongPlateCard(
-    song: Song,
+internal fun MiniSongPlateCard(
+    title: String,
     coverBitmap: androidx.compose.ui.graphics.ImageBitmap?,
     isCentered: Boolean,
     isPlayingPlate: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDeleteClick: (() -> Unit)? = null
 ) {
     val surfaces = SharyThemeTokens.surfaces
     val shape = RoundedCornerShape(SharyDimens.PlayerMiniPlateCornerRadius)
@@ -1144,30 +1145,48 @@ private fun MiniSongPlateCard(
     val pressScaleState = rememberSharyInteractiveScaleState(
         isSelected = false,
         isPressed = isPressed,
-        pressedScale = 1.07f
+        pressedScale = 1.06f
     )
 
-    val plateBrush = remember(isCentered) {
-        if (isCentered) {
-            Brush.linearGradient(
-                colors = listOf(
-                    lerp(SharyBlack, SharyMilk, 0.34f).copy(alpha = 0.90f),
-                    lerp(SharyBlack, SharyMilk, 0.56f).copy(alpha = 0.84f)
+    val plateBrush = remember(isCentered, surfaces.isLight) {
+        if (surfaces.isLight) {
+            if (isCentered) {
+                Brush.linearGradient(
+                    colors = listOf(
+                        lerp(SharyMilk, SharyBlack, 0.17f).copy(alpha = 0.94f),
+                        lerp(SharyMilk, SharyBlack, 0.09f).copy(alpha = 0.90f)
+                    )
                 )
-            )
+            } else {
+                Brush.linearGradient(
+                    colors = listOf(
+                        lerp(SharyMilk, SharyBlack, 0.10f).copy(alpha = 0.82f),
+                        lerp(SharyMilk, SharyBlack, 0.05f).copy(alpha = 0.76f)
+                    )
+                )
+            }
         } else {
-            Brush.linearGradient(
-                colors = listOf(
-                    lerp(SharyBlack, SharyMilk, 0.24f).copy(alpha = 0.76f),
-                    lerp(SharyBlack, SharyMilk, 0.10f).copy(alpha = 0.72f)
+            if (isCentered) {
+                Brush.linearGradient(
+                    colors = listOf(
+                        lerp(SharyBlack, SharyMilk, 0.34f).copy(alpha = 0.90f),
+                        lerp(SharyBlack, SharyMilk, 0.56f).copy(alpha = 0.84f)
+                    )
                 )
-            )
+            } else {
+                Brush.linearGradient(
+                    colors = listOf(
+                        lerp(SharyBlack, SharyMilk, 0.24f).copy(alpha = 0.76f),
+                        lerp(SharyBlack, SharyMilk, 0.10f).copy(alpha = 0.72f)
+                    )
+                )
+            }
         }
     }
 
     val borderColor = when {
-        isPlayingPlate -> SharyMilk.copy(alpha = 0.55f)
-        isCentered -> SharyMilk.copy(alpha = 0.28f)
+        isPlayingPlate -> surfaces.textPrimary.copy(alpha = 0.55f)
+        isCentered -> surfaces.textPrimary.copy(alpha = 0.28f)
         else -> surfaces.songRowBorder
     }
 
@@ -1192,44 +1211,83 @@ private fun MiniSongPlateCard(
             )
             .padding(6.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 4.dp)
-                .size(54.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(surfaces.vinylDiscSurface.copy(alpha = 0.42f)),
-            contentAlignment = Alignment.Center
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            if (coverBitmap != null) {
-                Image(
-                    bitmap = coverBitmap,
-                    contentDescription = song.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                SharyLogoMark(
-                    primaryColor = SharyMilk.copy(alpha = 0.62f),
-                    secondaryColor = SharyMilk.copy(alpha = 0.90f),
-                    modifier = Modifier.size(34.dp)
+            Box(
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .weight(1f, fill = false)
+                    .aspectRatio(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(surfaces.placeholderCoverFill),
+                contentAlignment = Alignment.Center
+            ) {
+                if (coverBitmap != null) {
+                    Image(
+                        bitmap = coverBitmap,
+                        contentDescription = title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    // Статичный серый логотип SHARY, если у песни нет собственного фото
+                    SharyLogoMark(
+                        primaryColor = surfaces.placeholderLogoPrimary,
+                        secondaryColor = surfaces.placeholderLogoSecondary,
+                        modifier = Modifier.fillMaxSize(0.64f)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(3.dp))
+
+            RightToLeftFadingSongTitle(
+                title = title,
+                textColor = surfaces.textPrimary.copy(alpha = 0.94f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = if (onDeleteClick != null) 24.dp else 0.dp)
+                    .height(17.dp)
+            )
+        }
+
+        // Кружочек удаления песни с мусоркой справа снизу внутри пластинки (используется в Профиле)
+        if (onDeleteClick != null) {
+            val delDesc = stringResource(R.string.action_delete_song)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(22.dp)
+                    .semantics {
+                        contentDescription = delDesc
+                        role = Role.Button
+                    }
+                    .clip(CircleShape)
+                    .background(surfaces.playerAccent.copy(alpha = 0.92f))
+                    .border(
+                        width = 0.8.dp,
+                        color = surfaces.onAccent.copy(alpha = 0.28f),
+                        shape = CircleShape
+                    )
+                    .clickable(onClick = onDeleteClick),
+                contentAlignment = Alignment.Center
+            ) {
+                SharyTrashIcon(
+                    tint = surfaces.onAccent,
+                    modifier = Modifier.size(12.dp)
                 )
             }
         }
-
-        RightToLeftFadingSongTitle(
-            title = song.title,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(18.dp)
-        )
     }
 }
 
 @Composable
 private fun RightToLeftFadingSongTitle(
     title: String,
+    textColor: Color,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
@@ -1279,7 +1337,7 @@ private fun RightToLeftFadingSongTitle(
     ) {
         Text(
             text = title,
-            color = SharyMilk.copy(alpha = 0.94f),
+            color = textColor,
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,

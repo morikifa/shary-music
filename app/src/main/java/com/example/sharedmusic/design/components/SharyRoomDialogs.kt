@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -32,7 +31,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,7 +41,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -57,23 +54,17 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.sharedmusic.design.navigation.LocalUserProfile
 import com.example.sharedmusic.design.room.RoomChatMessage
 import com.example.sharedmusic.design.room.RoomExtendedController
-import com.example.sharedmusic.design.theme.SharyBlack
-import com.example.sharedmusic.design.theme.SharyMilk
 import com.example.sharedmusic.design.theme.SharyThemeTokens
 import com.example.sharedmusic.logic.model.RoomDevice
 import com.example.sharedmusic.logic.model.RoomPermissionMode
 import com.example.sharedmusic.logic.model.RoomRole
-import com.example.sharedmusic.logic.model.RoomTrack
-import com.example.sharedmusic.logic.model.Song
-import com.example.sharedmusic.logic.room.RoomController
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 // Универсальный кружок аватарки участника:
-// - показывает загруженную аватарку пользователя или стандартную серую заглушку приложения;
-// - главный админ выделен сплошной линией Milk, подадмин — пунктирной линией Milk.
+// - показывает загруженное фото пользователя или статичный серый логотип SHARY (если фото не загружено);
+// - главный админ выделен сплошной линией, подадмин — пунктирной линией.
 @Composable
 fun SharyRoleAvatarRing(
     avatarBitmap: ImageBitmap?,
@@ -81,6 +72,9 @@ fun SharyRoleAvatarRing(
     size: Dp,
     modifier: Modifier = Modifier
 ) {
+    val surfaces = SharyThemeTokens.surfaces
+    val ringColor = surfaces.textPrimary
+
     Box(
         modifier = modifier.size(size),
         contentAlignment = Alignment.Center
@@ -91,14 +85,14 @@ fun SharyRoleAvatarRing(
             when (role) {
                 RoomRole.ADMIN -> {
                     drawCircle(
-                        color = SharyMilk,
+                        color = ringColor,
                         radius = radius,
                         style = Stroke(width = strokePx)
                     )
                 }
                 RoomRole.MODERATOR -> {
                     drawCircle(
-                        color = SharyMilk.copy(alpha = 0.90f),
+                        color = ringColor.copy(alpha = 0.88f),
                         radius = radius,
                         style = Stroke(
                             width = strokePx,
@@ -111,7 +105,7 @@ fun SharyRoleAvatarRing(
                 }
                 RoomRole.MEMBER -> {
                     drawCircle(
-                        color = SharyMilk.copy(alpha = 0.16f),
+                        color = ringColor.copy(alpha = 0.18f),
                         radius = radius,
                         style = Stroke(width = 1.dp.toPx())
                     )
@@ -135,8 +129,8 @@ fun SharyRoleAvatarRing(
                 )
             } else {
                 SharyDefaultGrayAvatarIcon(
-                    backgroundTint = lerp(SharyBlack, SharyMilk, 0.16f),
-                    silhouetteTint = lerp(SharyBlack, SharyMilk, 0.58f),
+                    backgroundTint = surfaces.placeholderCoverFill,
+                    silhouetteTint = surfaces.placeholderLogoSecondary,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -144,8 +138,7 @@ fun SharyRoleAvatarRing(
     }
 }
 
-// Меню чата комнаты (открывается по белому значку чата в правом верхнем уголке 64.dp):
-// аватарки профиля, подсветка админа (линией) и подадмина (пунктирной линией), отправка сообщений.
+// Меню чата комнаты (открывается по значку чата в правом верхнем уголке 64.dp)
 @Composable
 fun SharyRoomChatDialog(
     roomCode: String,
@@ -175,8 +168,8 @@ fun SharyRoomChatDialog(
                 .fillMaxWidth(0.92f)
                 .heightIn(min = 340.dp, max = 560.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(lerp(SharyBlack, SharyMilk, 0.08f).copy(alpha = 0.96f))
-                .border(1.dp, SharyMilk.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
+                .background(surfaces.dialogFill)
+                .border(1.dp, surfaces.dialogBorder, RoundedCornerShape(16.dp))
                 .padding(14.dp)
         ) {
             Row(
@@ -188,10 +181,10 @@ fun SharyRoomChatDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    SharyChatBubbleIcon(tint = SharyMilk, modifier = Modifier.size(20.dp))
+                    SharyChatBubbleIcon(tint = surfaces.textPrimary, modifier = Modifier.size(20.dp))
                     Text(
                         text = "Чат комнаты #$roomCode",
-                        color = SharyMilk,
+                        color = surfaces.textPrimary,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -201,11 +194,11 @@ fun SharyRoomChatDialog(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .background(SharyMilk.copy(alpha = 0.10f))
+                        .background(surfaces.navSelectionCircleSelected)
                         .clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center
                 ) {
-                    SharySmallCrossIcon(tint = SharyMilk, modifier = Modifier.size(14.dp))
+                    SharySmallCrossIcon(tint = surfaces.textPrimary, modifier = Modifier.size(14.dp))
                 }
             }
 
@@ -261,7 +254,6 @@ fun SharyRoomChatDialog(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Поле ввода и отправки сообщения
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -272,8 +264,8 @@ fun SharyRoomChatDialog(
                         .weight(1f)
                         .height(42.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(SharyBlack.copy(alpha = 0.65f))
-                        .border(1.dp, SharyMilk.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                        .background(surfaces.fieldFill)
+                        .border(1.dp, surfaces.fieldBorder, RoundedCornerShape(12.dp))
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
@@ -288,8 +280,8 @@ fun SharyRoomChatDialog(
                         value = draftText,
                         onValueChange = { draftText = it.take(500) },
                         singleLine = true,
-                        textStyle = TextStyle(color = SharyMilk, fontSize = 14.sp),
-                        cursorBrush = SolidColor(SharyMilk),
+                        textStyle = TextStyle(color = surfaces.textPrimary, fontSize = 14.sp),
+                        cursorBrush = SolidColor(surfaces.textPrimary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(
                             onSend = {
@@ -303,21 +295,25 @@ fun SharyRoomChatDialog(
                     )
                 }
 
+                val canSend = draftText.isNotBlank()
                 Box(
                     modifier = Modifier
                         .size(42.dp)
                         .clip(CircleShape)
                         .background(
-                            if (draftText.isNotBlank()) surfaces.playerAccent
-                            else SharyMilk.copy(alpha = 0.12f)
+                            if (canSend) surfaces.playerAccent
+                            else surfaces.navSelectionCircleSelected
                         )
-                        .clickable(enabled = draftText.isNotBlank()) {
+                        .clickable(enabled = canSend) {
                             extendedRoom.sendChatMessage(draftText, localProfile)
                             draftText = ""
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    SharySendMessageIcon(tint = SharyMilk, modifier = Modifier.size(19.dp))
+                    SharySendMessageIcon(
+                        tint = if (canSend) surfaces.onAccent else surfaces.textSecondary,
+                        modifier = Modifier.size(19.dp)
+                    )
                 }
             }
         }
@@ -332,12 +328,12 @@ private fun ChatMessageRow(
     senderAvatar: ImageBitmap?,
     formattedTime: String
 ) {
+    val surfaces = SharyThemeTokens.surfaces
     val isModOrAdmin = senderRole == RoomRole.ADMIN || senderRole == RoomRole.MODERATOR
-    val bubbleFill = when {
-        senderRole == RoomRole.ADMIN -> lerp(SharyBlack, SharyMilk, 0.24f)
-        senderRole == RoomRole.MODERATOR -> lerp(SharyBlack, SharyMilk, 0.19f)
-        isMine -> lerp(SharyBlack, SharyMilk, 0.16f)
-        else -> lerp(SharyBlack, SharyMilk, 0.11f)
+    val bubbleFill = if (isModOrAdmin || isMine) {
+        surfaces.songRowActiveFill
+    } else {
+        surfaces.songRowFill
     }
 
     Row(
@@ -358,7 +354,7 @@ private fun ChatMessageRow(
                 .background(bubbleFill)
                 .border(
                     width = 1.dp,
-                    color = if (isModOrAdmin) SharyMilk.copy(alpha = 0.30f) else SharyMilk.copy(alpha = 0.10f),
+                    color = if (isModOrAdmin) surfaces.textPrimary.copy(alpha = 0.28f) else surfaces.songRowBorder,
                     shape = RoundedCornerShape(12.dp)
                 )
                 .padding(horizontal = 10.dp, vertical = 8.dp)
@@ -375,7 +371,7 @@ private fun ChatMessageRow(
                 ) {
                     Text(
                         text = if (isMine) "${message.senderName} (Вы)" else message.senderName,
-                        color = SharyMilk,
+                        color = surfaces.textPrimary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -387,12 +383,12 @@ private fun ChatMessageRow(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(4.dp))
-                                .background(SharyMilk.copy(alpha = 0.18f))
+                                .background(surfaces.navSelectionCircleSelected)
                                 .padding(horizontal = 5.dp, vertical = 1.dp)
                         ) {
                             Text(
                                 text = badgeLabel,
-                                color = SharyMilk,
+                                color = surfaces.textPrimary,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Medium
                             )
@@ -403,7 +399,7 @@ private fun ChatMessageRow(
                 if (formattedTime.isNotEmpty()) {
                     Text(
                         text = formattedTime,
-                        color = SharyMilk.copy(alpha = 0.50f),
+                        color = surfaces.textSecondary,
                         fontSize = 10.sp
                     )
                 }
@@ -413,44 +409,37 @@ private fun ChatMessageRow(
 
             Text(
                 text = message.text,
-                color = SharyMilk.copy(alpha = 0.94f),
+                color = surfaces.textPrimary.copy(alpha = 0.94f),
                 fontSize = 13.sp
             )
         }
     }
 }
 
-// Меню главного админа при нажатии на самого себя:
-// изменение/сброс пароля комнаты, режим прав, вместимость, пакетная отправка треков и удаление всей комнаты
+// Меню настроек комнаты при нажатии главного админа на самого себя:
+// - заголовок «Настройки комнаты»;
+// - поле «Новый пароль» + «Применить»;
+// - «Управление музыкой»: «Админы» / «Права у всех»;
+// - «Удалить всю комнату» (без вместимости и без кнопки отправки всех песен).
 @Composable
 fun SharyAdminSelfSettingsDialog(
     extendedRoom: RoomExtendedController,
-    userLibrarySongs: List<Song>,
-    onBatchSaveDownloadedTrack: (File, RoomTrack) -> Unit,
     onRoomDeleted: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val surfaces = SharyThemeTokens.surfaces
     val room = extendedRoom.roomController
     var newPassword by remember { mutableStateOf("") }
-    var capacity by remember { mutableIntStateOf(room.roomCapacity.coerceIn(RoomController.MIN_CAPACITY, RoomController.MAX_CAPACITY)) }
     var permissionMode by remember { mutableStateOf(room.permissionMode) }
     var confirmDeleteRoom by remember { mutableStateOf(false) }
-
-    val alreadyInRoomIds = remember(room.roomTracks.size) { room.roomTracks.map { it.id }.toSet() }
-    val unsharedSongs = remember(userLibrarySongs, alreadyInRoomIds) {
-        userLibrarySongs.filter { it.id !in alreadyInRoomIds }
-    }
-    val missingTracks = remember(userLibrarySongs, room.roomTracks.size) {
-        room.missingRoomTracks(userLibrarySongs)
-    }
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(lerp(SharyBlack, SharyMilk, 0.08f).copy(alpha = 0.98f))
-                .border(1.dp, SharyMilk.copy(alpha = 0.20f), RoundedCornerShape(16.dp))
+                .background(surfaces.dialogFill)
+                .border(1.dp, surfaces.dialogBorder, RoundedCornerShape(16.dp))
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -461,8 +450,8 @@ fun SharyAdminSelfSettingsDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Настройки комнаты (Админ)",
-                    color = SharyMilk,
+                    text = "Настройки комнаты",
+                    color = surfaces.textPrimary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -470,18 +459,18 @@ fun SharyAdminSelfSettingsDialog(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
-                        .background(SharyMilk.copy(alpha = 0.10f))
+                        .background(surfaces.navSelectionCircleSelected)
                         .clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center
                 ) {
-                    SharySmallCrossIcon(tint = SharyMilk, modifier = Modifier.size(13.dp))
+                    SharySmallCrossIcon(tint = surfaces.textPrimary, modifier = Modifier.size(13.dp))
                 }
             }
 
             // 1. Пароль комнаты
             Text(
                 text = if (room.roomHasPassword) "Пароль комнаты: установлен" else "Пароль комнаты: без пароля",
-                color = SharyMilk.copy(alpha = 0.72f),
+                color = surfaces.textSecondary,
                 fontSize = 12.sp
             )
 
@@ -495,24 +484,25 @@ fun SharyAdminSelfSettingsDialog(
                         .weight(1f)
                         .height(40.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(SharyBlack.copy(alpha = 0.65f))
-                        .border(1.dp, SharyMilk.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
+                        .background(surfaces.fieldFill)
+                        .border(1.dp, surfaces.fieldBorder, RoundedCornerShape(8.dp))
                         .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     if (newPassword.isEmpty()) {
                         Text(
-                            text = "Новый пароль (пусто = снять)",
-                            color = SharyMilk.copy(alpha = 0.45f),
-                            fontSize = 12.sp
+                            text = "Новый пароль",
+                            color = surfaces.textSecondary,
+                            fontSize = 12.sp,
+                            maxLines = 1
                         )
                     }
                     BasicTextField(
                         value = newPassword,
                         onValueChange = { newPassword = it.take(32) },
                         singleLine = true,
-                        textStyle = TextStyle(color = SharyMilk, fontSize = 13.sp),
-                        cursorBrush = SolidColor(SharyMilk),
+                        textStyle = TextStyle(color = surfaces.textPrimary, fontSize = 13.sp),
+                        cursorBrush = SolidColor(surfaces.textPrimary),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -527,10 +517,10 @@ fun SharyAdminSelfSettingsDialog(
                 )
             }
 
-            // 2. Режим прав и вместимость (из реализации партнёра)
+            // 2. Режим управления музыкой («Админы» / «Права у всех»)
             Text(
-                text = "Управление музыкой и лимит мест",
-                color = SharyMilk.copy(alpha = 0.72f),
+                text = "Управление музыкой",
+                color = surfaces.textSecondary,
                 fontSize = 12.sp
             )
 
@@ -539,12 +529,12 @@ fun SharyAdminSelfSettingsDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 MonochromeActionPill(
-                    text = "Админ / подадмин",
+                    text = "Админы",
                     filled = permissionMode == RoomPermissionMode.ADMIN_ONLY,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         permissionMode = RoomPermissionMode.ADMIN_ONLY
-                        extendedRoom.updateRoomSettings(permissionMode, capacity)
+                        extendedRoom.updateRoomPermissionMode(permissionMode)
                     }
                 )
                 MonochromeActionPill(
@@ -553,79 +543,12 @@ fun SharyAdminSelfSettingsDialog(
                     modifier = Modifier.weight(1f),
                     onClick = {
                         permissionMode = RoomPermissionMode.OPEN
-                        extendedRoom.updateRoomSettings(permissionMode, capacity)
+                        extendedRoom.updateRoomPermissionMode(permissionMode)
                     }
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Вместимость: $capacity чел.",
-                    color = SharyMilk,
-                    fontSize = 13.sp
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MonochromeActionPill(
-                        text = "−",
-                        filled = false,
-                        onClick = {
-                            if (capacity > RoomController.MIN_CAPACITY) {
-                                capacity -= 1
-                                extendedRoom.updateRoomSettings(permissionMode, capacity)
-                            }
-                        }
-                    )
-                    MonochromeActionPill(
-                        text = "+",
-                        filled = false,
-                        onClick = {
-                            if (capacity < RoomController.MAX_CAPACITY) {
-                                capacity += 1
-                                extendedRoom.updateRoomSettings(permissionMode, capacity)
-                            }
-                        }
-                    )
-                }
-            }
-
-            // 3. Пакетные операции партнёра (закинуть все свои треки в комнату / скачать недостающие)
-            if (unsharedSongs.isNotEmpty()) {
-                MonochromeActionPill(
-                    text = "Отправить все мои песни в комнату (${unsharedSongs.size})",
-                    filled = false,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        if (!room.isBusy) {
-                            room.shareSongs(unsharedSongs)
-                            onDismiss()
-                        }
-                    }
-                )
-            }
-
-            if (missingTracks.isNotEmpty()) {
-                MonochromeActionPill(
-                    text = "Скачать все треки комнаты в библиотеку (${missingTracks.size})",
-                    filled = false,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        if (!room.isBusy) {
-                            room.downloadMissingTracks(
-                                localSongs = userLibrarySongs,
-                                onEachReady = onBatchSaveDownloadedTrack,
-                                onFinished = { _, _ -> }
-                            )
-                            onDismiss()
-                        }
-                    }
-                )
-            }
-
-            // 4. Удаление всей комнаты
+            // 3. Удаление всей комнаты
             if (!confirmDeleteRoom) {
                 MonochromeActionPill(
                     text = "Удалить всю комнату",
@@ -638,14 +561,14 @@ fun SharyAdminSelfSettingsDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(SharyMilk.copy(alpha = 0.08f))
-                        .border(1.dp, SharyMilk.copy(alpha = 0.26f), RoundedCornerShape(10.dp))
+                        .background(surfaces.songRowFill)
+                        .border(1.dp, surfaces.dialogBorder, RoundedCornerShape(10.dp))
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = "Точно удалить комнату для всех участников?",
-                        color = SharyMilk,
+                        color = surfaces.textPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -684,6 +607,7 @@ fun SharyManageParticipantDialog(
     extendedRoom: RoomExtendedController,
     onDismiss: () -> Unit
 ) {
+    val surfaces = SharyThemeTokens.surfaces
     val room = extendedRoom.roomController
     val isMainAdmin = room.myRole == RoomRole.ADMIN
     val canKick = extendedRoom.canKickParticipant(targetDevice)
@@ -699,8 +623,8 @@ fun SharyManageParticipantDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(lerp(SharyBlack, SharyMilk, 0.08f).copy(alpha = 0.98f))
-                .border(1.dp, SharyMilk.copy(alpha = 0.20f), RoundedCornerShape(16.dp))
+                .background(surfaces.dialogFill)
+                .border(1.dp, surfaces.dialogBorder, RoundedCornerShape(16.dp))
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -713,13 +637,13 @@ fun SharyManageParticipantDialog(
 
             Text(
                 text = targetDisplayName,
-                color = SharyMilk,
+                color = surfaces.textPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = "Текущая роль: $roleTitle",
-                color = SharyMilk.copy(alpha = 0.65f),
+                color = surfaces.textSecondary,
                 fontSize = 12.sp
             )
 
@@ -790,13 +714,15 @@ fun SharyKickParticipantConfirmDialog(
     extendedRoom: RoomExtendedController,
     onDismiss: () -> Unit
 ) {
+    val surfaces = SharyThemeTokens.surfaces
+
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(lerp(SharyBlack, SharyMilk, 0.08f).copy(alpha = 0.98f))
-                .border(1.dp, SharyMilk.copy(alpha = 0.20f), RoundedCornerShape(16.dp))
+                .background(surfaces.dialogFill)
+                .border(1.dp, surfaces.dialogBorder, RoundedCornerShape(16.dp))
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -809,14 +735,14 @@ fun SharyKickParticipantConfirmDialog(
 
             Text(
                 text = "Удалить из комнаты?",
-                color = SharyMilk,
+                color = surfaces.textPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold
             )
 
             Text(
                 text = "Участник «$targetDisplayName» будет отключён от комнаты.",
-                color = SharyMilk.copy(alpha = 0.72f),
+                color = surfaces.textSecondary,
                 fontSize = 13.sp
             )
 
@@ -844,14 +770,14 @@ fun SharyKickParticipantConfirmDialog(
     }
 }
 
-// Меню подтверждения выхода из комнаты:
-// если выходит главный админ, права назначаются выбранному/случайному подадмину либо обычному случайному участнику
+// Меню подтверждения выхода из комнаты
 @Composable
 fun SharyLeaveRoomConfirmDialog(
     extendedRoom: RoomExtendedController,
     onConfirmedLeave: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val surfaces = SharyThemeTokens.surfaces
     val room = extendedRoom.roomController
     val myUid = extendedRoom.myUid
     val isMainAdmin = room.myRole == RoomRole.ADMIN
@@ -867,14 +793,14 @@ fun SharyLeaveRoomConfirmDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(lerp(SharyBlack, SharyMilk, 0.08f).copy(alpha = 0.98f))
-                .border(1.dp, SharyMilk.copy(alpha = 0.20f), RoundedCornerShape(16.dp))
+                .background(surfaces.dialogFill)
+                .border(1.dp, surfaces.dialogBorder, RoundedCornerShape(16.dp))
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
                 text = "Вы точно хотите выйти из комнаты?",
-                color = SharyMilk,
+                color = surfaces.textPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -887,7 +813,7 @@ fun SharyLeaveRoomConfirmDialog(
                     } else {
                         "Вы главный админ. Подадминов нет — права автоматически перейдут случайному участнику (или выберите преемника вручную):"
                     },
-                    color = SharyMilk.copy(alpha = 0.74f),
+                    color = surfaces.textSecondary,
                     fontSize = 12.sp
                 )
 
@@ -915,13 +841,13 @@ fun SharyLeaveRoomConfirmDialog(
             } else if (isMainAdmin && otherParticipants.isEmpty()) {
                 Text(
                     text = "Вы единственный участник в комнате — после выхода комната будет закрыта.",
-                    color = SharyMilk.copy(alpha = 0.72f),
+                    color = surfaces.textSecondary,
                     fontSize = 12.sp
                 )
             } else {
                 Text(
                     text = "Совместное прослушивание в комнате #${room.currentRoomCode.orEmpty()} будет остановлено.",
-                    color = SharyMilk.copy(alpha = 0.72f),
+                    color = surfaces.textSecondary,
                     fontSize = 12.sp
                 )
             }
@@ -964,11 +890,20 @@ internal fun MonochromeActionPill(
     val surfaces = SharyThemeTokens.surfaces
     val shape = RoundedCornerShape(10.dp)
     val bg = when {
-        !enabled -> SharyMilk.copy(alpha = 0.06f)
+        !enabled -> surfaces.songRowFill.copy(alpha = 0.4f)
         filled -> surfaces.playerAccent
-        else -> SharyBlack.copy(alpha = 0.50f)
+        else -> surfaces.fieldFill
     }
-    val border = if (filled) SharyMilk.copy(alpha = 0.28f) else SharyMilk.copy(alpha = 0.14f)
+    val border = if (filled) {
+        surfaces.textPrimary.copy(alpha = 0.26f)
+    } else {
+        surfaces.fieldBorder
+    }
+    val textColor = when {
+        !enabled -> surfaces.textSecondary.copy(alpha = 0.5f)
+        filled -> surfaces.onAccent
+        else -> surfaces.textPrimary
+    }
 
     Box(
         modifier = modifier
@@ -981,7 +916,7 @@ internal fun MonochromeActionPill(
     ) {
         Text(
             text = text,
-            color = if (enabled) SharyMilk else SharyMilk.copy(alpha = 0.42f),
+            color = textColor,
             fontSize = 13.sp,
             fontWeight = if (filled) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
