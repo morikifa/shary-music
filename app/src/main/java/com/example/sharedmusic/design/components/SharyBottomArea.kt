@@ -134,7 +134,7 @@ fun SharyBottomArea(
                 // Левые 2 вкладки: Библиотека и Комната
                 Row(
                     modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     BottomTabItem(
@@ -155,7 +155,7 @@ fun SharyBottomArea(
                 // Правые 2 вкладки: Настройки и Профиль
                 Row(
                     modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     BottomTabItem(
