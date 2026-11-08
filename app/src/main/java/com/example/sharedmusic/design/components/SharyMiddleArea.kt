@@ -29,7 +29,7 @@ fun SharyMiddleArea(
     // Три угла скруглены на 16.dp, правый верхний угол заострён (0.dp)
     val middleShape = RoundedCornerShape(
         topStart = SharyDimens.PanelOuterRadius,
-        topEnd = 0.dp,
+        topEnd = 3.dp,
         bottomEnd = SharyDimens.PanelOuterRadius,
         bottomStart = SharyDimens.PanelOuterRadius
     )
