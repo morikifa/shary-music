@@ -99,20 +99,30 @@ fun rememberVibeCachedBrushes(surfaces: SharySurfacePalette): VibeCachedBrushes 
 @Composable
 fun rememberSharyVibeController(
     isPlaying: Boolean,
-    reactionTrigger: Int
+    reactionTrigger: Int,
+    motionMultiplier: Float = 1f
 ): SharyVibeController {
     val controller = remember { SharyVibeController() }
 
-    LaunchedEffect(isPlaying) {
+    LaunchedEffect(isPlaying, motionMultiplier) {
+        val m = motionMultiplier.coerceIn(0f, 1.8f)
         val startIntensity = controller.waveIntensity.floatValue
-        val targetIntensity = if (isPlaying) 1.28f else 0.78f
+        val targetIntensity = if (m <= 0.01f) {
+            0.35f
+        } else {
+            (if (isPlaying) 1.28f else 0.78f) * (0.45f + 0.55f * m)
+        }
         val startBrightness = controller.baseBrightness.floatValue
-        val targetBrightness = if (isPlaying) 1.06f else 0.80f
+        val targetBrightness = if (m <= 0.01f) {
+            0.45f
+        } else {
+            (if (isPlaying) 1.06f else 0.80f) * (0.55f + 0.45f * m)
+        }
 
         val anim = Animatable(0f)
         anim.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing)
+            animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing)
         ) {
             val t = value
             controller.waveIntensity.floatValue = startIntensity + (targetIntensity - startIntensity) * t
@@ -120,8 +130,9 @@ fun rememberSharyVibeController(
         }
     }
 
-    LaunchedEffect(isPlaying) {
-        val speed = if (isPlaying) 0.92f else 0.28f
+    LaunchedEffect(isPlaying, motionMultiplier) {
+        if (motionMultiplier <= 0.01f) return@LaunchedEffect
+        val speed = (if (isPlaying) 0.92f else 0.28f) * motionMultiplier
         var lastFrameNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->
@@ -131,7 +142,7 @@ fun rememberSharyVibeController(
                     controller.phaseRad.floatValue =
                         (controller.phaseRad.floatValue + deltaSec * speed) % TWO_PI
                     controller.shimmerPhaseRad.floatValue =
-                        (controller.shimmerPhaseRad.floatValue + deltaSec * 0.22f) % TWO_PI
+                        (controller.shimmerPhaseRad.floatValue + deltaSec * 0.22f * motionMultiplier) % TWO_PI
                 }
                 lastFrameNanos = frameNanos
             }

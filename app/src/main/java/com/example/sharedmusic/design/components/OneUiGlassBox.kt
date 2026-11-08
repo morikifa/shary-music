@@ -93,7 +93,7 @@ fun OneUiGlassBox(
                 // 1. Мягкая матовая вуаль приглушает чёткие линии волн позади панели, сохраняя полупрозрачность
                 drawRect(color = surfaces.backgroundBase.copy(alpha = 0.46f))
 
-                // 2. Широкое размытое свечение фоновой анимации в точных координатах экрана (делает фон внутри области мутнее)
+                // 2. Широкое размытое свечение фоновой анимации в точных координатах экрана
                 withTransform({
                     translate(left = -offsetHolder.x, top = -offsetHolder.y)
                 }) {
@@ -104,7 +104,7 @@ fun OneUiGlassBox(
                         sceneWidth = fullW,
                         sceneHeight = fullH,
                         brushes = brushes,
-                        alphaMultiplier = 0.88f,
+                        alphaMultiplier = surfaces.glassCloudAlpha,
                         radiusScale = 1.18f
                     )
                 }

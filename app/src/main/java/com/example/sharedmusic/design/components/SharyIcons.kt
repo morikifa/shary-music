@@ -1316,7 +1316,7 @@ fun SharySendMessageIcon(
     }
 }
 
-// Стандартная серая аватарка-заглушка приложения (запасной вариант, если пользователь не загрузил своё фото)
+// Стандартная серая аватарка-заглушка приложения (статичный серый логотип SHARY, если у пользователя нет своего фото)
 @Composable
 fun SharyDefaultGrayAvatarIcon(
     backgroundTint: Color,
@@ -1329,30 +1329,139 @@ fun SharyDefaultGrayAvatarIcon(
         val cy = size.height / 2f
         drawCircle(color = backgroundTint, radius = r, center = Offset(cx, cy))
 
-        drawCircle(
-            color = silhouetteTint,
-            radius = r * 0.30f,
-            center = Offset(cx, cy - r * 0.16f),
-            style = Fill
-        )
+        val logoBox = size.minDimension * 0.62f
+        val ox = cx - logoBox / 2f
+        val oy = cy - logoBox / 2f
+        val scale = (logoBox * 0.88f) / 0.70f
+        val barWidth = 0.041f * scale
+        val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
 
-        clipRect(0f, 0f, size.width, size.height) {
-            val body = Path().apply {
-                moveTo(cx - r * 0.62f, cy + r * 0.88f)
-                cubicTo(
-                    cx - r * 0.56f, cy + r * 0.32f,
-                    cx - r * 0.28f, cy + r * 0.22f,
-                    cx, cy + r * 0.22f
-                )
-                cubicTo(
-                    cx + r * 0.28f, cy + r * 0.22f,
-                    cx + r * 0.56f, cy + r * 0.32f,
-                    cx + r * 0.62f, cy + r * 0.88f
-                )
-                close()
-            }
-            drawPath(path = body, color = silhouetteTint, style = Fill)
+        val primaryBarColor = silhouetteTint.copy(alpha = (silhouetteTint.alpha * 0.72f).coerceIn(0.25f, 1f))
+        val secondaryBarColor = silhouetteTint
+
+        for (bar in SHARY_LOGO_BARS) {
+            val xc = ox + logoBox * 0.5f + (bar.cx - 0.49635f) * scale
+            val yt = oy + logoBox * 0.5f + (bar.yTop - 0.52465f) * scale
+            val yb = oy + logoBox * 0.5f + (bar.yBottom - 0.52465f) * scale
+            drawRoundRect(
+                color = if (bar.isSecondary) secondaryBarColor else primaryBarColor,
+                topLeft = Offset(xc - barWidth / 2f, yt),
+                size = Size(barWidth, (yb - yt).coerceAtLeast(barWidth)),
+                cornerRadius = radius
+            )
         }
+    }
+}
+
+// Значок Wi-Fi для вкладки «Настройки»
+@Composable
+fun SharyWifiIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(20.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val stroke = Stroke(width = 1.9f * u, cap = StrokeCap.Round)
+        drawArc(
+            color = tint,
+            startAngle = -138f,
+            sweepAngle = 96f,
+            useCenter = false,
+            topLeft = Offset(2.0f * u, 4.2f * u),
+            size = Size(20.0f * u, 20.0f * u),
+            style = stroke
+        )
+        drawArc(
+            color = tint,
+            startAngle = -135f,
+            sweepAngle = 90f,
+            useCenter = false,
+            topLeft = Offset(5.6f * u, 8.6f * u),
+            size = Size(12.8f * u, 12.8f * u),
+            style = stroke
+        )
+        drawCircle(
+            color = tint,
+            radius = 1.8f * u,
+            center = Offset(12.0f * u, 18.2f * u)
+        )
+    }
+}
+
+// Значок щита безопасности (Только безопасные MP3) для вкладки «Настройки»
+@Composable
+fun SharySafeMp3ShieldIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(20.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val stroke = Stroke(width = 1.85f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val shield = Path().apply {
+            moveTo(12.0f * u, 3.0f * u)
+            lineTo(19.2f * u, 6.0f * u)
+            lineTo(19.2f * u, 11.8f * u)
+            cubicTo(19.2f * u, 16.4f * u, 16.0f * u, 19.6f * u, 12.0f * u, 21.2f * u)
+            cubicTo(8.0f * u, 19.6f * u, 4.8f * u, 16.4f * u, 4.8f * u, 11.8f * u)
+            lineTo(4.8f * u, 6.0f * u)
+            close()
+        }
+        drawPath(path = shield, color = tint, style = stroke)
+
+        val check = Path().apply {
+            moveTo(9.0f * u, 12.2f * u)
+            lineTo(11.1f * u, 14.3f * u)
+            lineTo(15.2f * u, 9.8f * u)
+        }
+        drawPath(path = check, color = tint, style = stroke)
+    }
+}
+
+// Значок ползунков эквалайзера для вкладки «Настройки»
+@Composable
+fun SharyEqualizerSlidersIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(20.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val sw = 1.85f * u
+        val xs = floatArrayOf(6.0f * u, 12.0f * u, 18.0f * u)
+        val knobYs = floatArrayOf(9.0f * u, 15.2f * u, 7.6f * u)
+        val r = 2.2f * u
+
+        for (i in 0..2) {
+            val x = xs[i]
+            val ky = knobYs[i]
+            drawLine(tint, Offset(x, 4.2f * u), Offset(x, (ky - r).coerceAtLeast(4.2f * u)), sw, StrokeCap.Round)
+            drawLine(tint, Offset(x, (ky + r).coerceAtMost(19.8f * u)), Offset(x, 19.8f * u), sw, StrokeCap.Round)
+            drawCircle(color = tint, radius = r, center = Offset(x, ky), style = Stroke(width = sw))
+        }
+    }
+}
+
+// Значок таймера сна для вкладки «Настройки»
+@Composable
+fun SharySleepTimerIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(20.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val stroke = Stroke(width = 1.85f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawCircle(
+            color = tint,
+            radius = 8.2f * u,
+            center = Offset(12.0f * u, 12.6f * u),
+            style = stroke
+        )
+        drawLine(tint, Offset(9.5f * u, 2.8f * u), Offset(14.5f * u, 2.8f * u), 1.85f * u, StrokeCap.Round)
+        val hand = Path().apply {
+            moveTo(12.0f * u, 8.2f * u)
+            lineTo(12.0f * u, 12.6f * u)
+            lineTo(15.2f * u, 14.4f * u)
+        }
+        drawPath(path = hand, color = tint, style = stroke)
     }
 }
 

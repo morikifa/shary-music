@@ -46,16 +46,15 @@ import com.example.sharedmusic.design.components.SharyRoomTransportRow
 import com.example.sharedmusic.design.components.SharyTopArea
 import com.example.sharedmusic.design.components.SharyVinylPlayerContent
 import com.example.sharedmusic.design.navigation.SharyTab
-import com.example.sharedmusic.design.theme.SharyBlack
 import com.example.sharedmusic.design.theme.SharyDimens
-import com.example.sharedmusic.design.theme.SharyMilk
 import com.example.sharedmusic.design.theme.SharyTheme
+import com.example.sharedmusic.design.theme.SharyThemeTokens
 import com.example.sharedmusic.logic.model.Song
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-// Главный каркас интерфейса SHARY (чистая палитра Milk #FFFDF4 + Black #222323):
+// Главный каркас интерфейса SHARY (палитра Milk #FFFDF4 + Black #222323 с поддержкой Тёмной, Серой и Светлой тем):
 // связывает Библиотеку, Виниловый плеер, Комнату совместного прослушивания, Настройки и Профиль
 @Composable
 fun SharyShellScreen(
@@ -95,6 +94,7 @@ fun SharyShellScreen(
     isPlaying: Boolean = false,
     isShuffleEnabled: Boolean = false,
     isRepeatEnabled: Boolean = false,
+    vibeMotionMultiplier: Float = 1f,
     externalReactionTrigger: Int = 0,
     onSongClick: (Song) -> Unit = {},
     onDeleteSong: (Song) -> Unit = {},
@@ -110,10 +110,19 @@ fun SharyShellScreen(
     roomMiddleContent: @Composable (triggerVibeReaction: () -> Unit) -> Unit = {},
     middleContent: @Composable BoxScope.(triggerVibeReaction: () -> Unit) -> Unit = {}
 ) {
+    val surfaces = SharyThemeTokens.surfaces
     val isRoomTab = selectedTab == SharyTab.ROOM
     val isInActiveRoom = isRoomTab && activeRoomCode != null
     val showVinylPlayerInLibrary =
         selectedTab == SharyTab.LIBRARY && isLibraryPlayerOpen && songs.isNotEmpty()
+
+    // На вкладке Настроек (3-я вкладка) и в лобби Комнаты центральный круг "+" и впадина убираются;
+    // в Библиотеке, Профиле и активной Комнате — отображаются.
+    val showBottomCenterCircleAndNotch = when (selectedTab) {
+        SharyTab.ROOM -> isInActiveRoom
+        SharyTab.SETTINGS -> false
+        SharyTab.LIBRARY, SharyTab.PROFILE -> true
+    }
 
     BackHandler(enabled = selectedTab == SharyTab.LIBRARY && (isLibraryPlayerOpen || isSearchActive)) {
         if (isLibraryPlayerOpen) {
@@ -152,10 +161,7 @@ fun SharyShellScreen(
         label = "middleAreaTopInset"
     )
 
-    // Нижний отступ средней области:
-    // - в активной Комнате место под полосу из 4 кнопок воспроизведения;
-    // - до создания комнаты (лобби) впадина и круг снизу убраны;
-    // - на остальных вкладках стандартный отступ.
+    // Нижний отступ средней области
     val middleBottomInsetState = animateDpAsState(
         targetValue = when {
             isInActiveRoom -> SharyDimens.MiddleBottomInsetRoom
@@ -169,14 +175,15 @@ fun SharyShellScreen(
     SharyBackgroundArea(
         modifier = modifier,
         isPlaying = isPlaying,
-        reactionTrigger = combinedReactionTrigger
+        reactionTrigger = combinedReactionTrigger,
+        motionMultiplier = vibeMotionMultiplier
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.systemBars)
         ) {
-            // 1-я серая область: Верхняя панель
+            // 1-я область: Верхняя панель
             SharyTopArea(
                 modifier = Modifier.align(Alignment.TopCenter),
                 isSearchActive = selectedTab == SharyTab.LIBRARY && !showVinylPlayerInLibrary && isSearchActive,
@@ -198,11 +205,11 @@ fun SharyShellScreen(
                 centerContent = topCenterContent
             )
 
-            // Полоса кружков участников комнаты над средней областью (только после входа/создания комнаты)
+            // Полоса кружков участников комнаты над средней областью (в активной комнате)
             AnimatedVisibility(
                 visible = isInActiveRoom,
-                enter = fadeIn(tween(200)),
-                exit = fadeOut(tween(150)),
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(140)),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = SharyDimens.ScreenOuterMargin + SharyDimens.TopAreaHeight + 4.dp)
@@ -210,7 +217,7 @@ fun SharyShellScreen(
                 roomParticipantsStrip()
             }
 
-            // 2-я серая область: Средняя панель (острый правый верхний угол)
+            // 2-я область: Средняя панель (острый правый верхний угол)
             SharyMiddleArea(
                 contentPadding = PaddingValues(0.dp),
                 modifier = Modifier
@@ -318,11 +325,17 @@ fun SharyShellScreen(
                         }
 
                         SharyTab.ROOM -> {
-                            // В Комнате нулевые внешние отступы, чтобы уголок чата 64.dp прилегал вплотную к острому углу
                             roomMiddleContent(triggerVibeReaction)
                         }
 
-                        else -> {
+                        SharyTab.PROFILE -> {
+                            // Без горизонтальных отступов панели, чтобы нижний арочный слайдер песен шёл от края до края
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                middleContent(triggerVibeReaction)
+                            }
+                        }
+
+                        SharyTab.SETTINGS -> {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -335,7 +348,7 @@ fun SharyShellScreen(
                 }
             )
 
-            // Полоса из 4 значков перелистывания и механики музыки — ТОЛЬКО после создания/входа в комнату!
+            // Полоса из 4 значков механики музыки — только в активной Комнате
             AnimatedVisibility(
                 visible = isInActiveRoom,
                 enter = fadeIn(animationSpec = tween(durationMillis = 200)),
@@ -362,7 +375,7 @@ fun SharyShellScreen(
                 )
             }
 
-            // 3-я серая область: Нижняя панель (до создания комнаты впадина и кнопка снизу убраны!)
+            // 3-я область: Нижняя панель навигации
             SharyBottomArea(
                 selectedTab = selectedTab,
                 onTabSelect = onTabSelect,
@@ -372,11 +385,11 @@ fun SharyShellScreen(
                     onPlayPauseClick()
                 },
                 isPlaying = isPlaying,
-                showCenterButtonAndNotch = !isRoomTab || isInActiveRoom,
+                showCenterButtonAndNotch = showBottomCenterCircleAndNotch,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
 
-            // Глобальное уведомление (например, о запрете дубликата песни или копировании кода)
+            // Глобальное уведомление
             if (globalBannerNotice != null) {
                 LaunchedEffect(globalBannerNotice) {
                     delay(2_600L)
@@ -391,13 +404,13 @@ fun SharyShellScreen(
                             end = 24.dp
                         )
                         .clip(RoundedCornerShape(10.dp))
-                        .background(SharyBlack.copy(alpha = 0.90f))
-                        .border(1.dp, SharyMilk.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+                        .background(surfaces.dialogFill)
+                        .border(1.dp, surfaces.dialogBorder, RoundedCornerShape(10.dp))
                         .padding(horizontal = 16.dp, vertical = 9.dp)
                 ) {
                     Text(
                         text = globalBannerNotice,
-                        color = SharyMilk,
+                        color = surfaces.textPrimary,
                         fontSize = 12.sp,
                         textAlign = TextAlign.Center
                     )

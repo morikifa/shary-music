@@ -18,12 +18,14 @@ fun SharyBackgroundArea(
     modifier: Modifier = Modifier,
     isPlaying: Boolean = false,
     reactionTrigger: Int = 0,
+    motionMultiplier: Float = 1f,
     content: @Composable BoxScope.() -> Unit = {}
 ) {
     val surfaces = SharyThemeTokens.surfaces
     val vibeController = rememberSharyVibeController(
         isPlaying = isPlaying,
-        reactionTrigger = reactionTrigger
+        reactionTrigger = reactionTrigger,
+        motionMultiplier = motionMultiplier
     )
     val rootBounds = remember { SharyRootBoundsHolder() }
 

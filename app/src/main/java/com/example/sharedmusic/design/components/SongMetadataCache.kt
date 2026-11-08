@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,13 +22,17 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.max
 
-// Расширенные метаданные аудиофайла для карточки трека, сортировки и фильтрации по формату
+// Расширенные метаданные аудиофайла для карточки трека, сортировки, фильтрации по формату и инспектора в Профиле
 data class SongExtraMetadata(
     val coverBitmap: ImageBitmap? = null,
     val durationMs: Long = 0L,
     val sizeBytes: Long = 0L,
     val addedTimestampMs: Long = 0L,
-    val extension: String = "mp3"
+    val extension: String = "mp3",
+    val bitrateKbps: Int = 0,
+    val sampleRateHz: Int = 0,
+    val artist: String = "",
+    val mimeType: String = ""
 )
 
 private object SongMetadataMemoryCache {
@@ -42,7 +47,7 @@ private object SongMetadataMemoryCache {
     }
 }
 
-// Фоновая предзагрузка метаданных всего списка песен для мгновенной сортировки по весу, дате, длительности и формату
+// Фоновая предзагрузка метаданных всего списка песен для мгновенной сортировки и карточки в Профиле
 @Composable
 fun rememberSongsMetadataMap(songs: List<Song>): Map<String, SongExtraMetadata> {
     val isPreview = LocalInspectionMode.current
@@ -54,7 +59,11 @@ fun rememberSongsMetadataMap(songs: List<Song>): Map<String, SongExtraMetadata> 
                     durationMs = if (s.durationMs > 0L) s.durationMs else (180_000L + idx * 25_000L),
                     sizeBytes = 4_200_000L + idx * 950_000L,
                     addedTimestampMs = 1_700_000_000_000L + idx * 60_000L,
-                    extension = if (idx % 3 == 2) "flac" else "mp3"
+                    extension = if (idx % 3 == 2) "flac" else "mp3",
+                    bitrateKbps = 320,
+                    sampleRateHz = 44100,
+                    artist = "",
+                    mimeType = "audio/mpeg"
                 )
             }.toMap()
         }
@@ -99,7 +108,9 @@ fun rememberSongExtraMetadata(song: Song): State<SongExtraMetadata> {
                     durationMs = if (song.durationMs > 0L) song.durationMs else 205_000L,
                     sizeBytes = 4_823_450L,
                     addedTimestampMs = 1_700_000_000_000L,
-                    extension = "mp3"
+                    extension = "mp3",
+                    bitrateKbps = 320,
+                    sampleRateHz = 44100
                 )
             )
         }
@@ -139,10 +150,14 @@ private fun extractSongMetadata(context: Context, song: Song): SongExtraMetadata
     } else {
         0L
     }
-    val ext = localFile?.extension?.lowercase()?.ifBlank { "audio" } ?: "audio"
+    val rawExt = localFile?.extension?.lowercase().orEmpty()
 
     var durationMs = song.durationMs
     var coverImage: ImageBitmap? = null
+    var bitrateKbps = 0
+    var sampleRateHz = 0
+    var artist = ""
+    var mimeType = ""
 
     val retriever = MediaMetadataRetriever()
     try {
@@ -159,6 +174,31 @@ private fun extractSongMetadata(context: Context, song: Song): SongExtraMetadata
             durationMs = extractedDuration
         }
 
+        val extractedBitrate = retriever
+            .extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)
+            ?.toLongOrNull()
+        if (extractedBitrate != null && extractedBitrate > 0L) {
+            bitrateKbps = (extractedBitrate / 1000L).toInt()
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val sr = runCatching {
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)?.toIntOrNull()
+            }.getOrNull()
+            if (sr != null && sr > 0) {
+                sampleRateHz = sr
+            }
+        }
+
+        artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+            ?.trim()
+            .orEmpty()
+
+        mimeType = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
+            ?.trim()
+            ?.lowercase()
+            .orEmpty()
+
         val pictureBytes = retriever.embeddedPicture
         if (pictureBytes != null && pictureBytes.isNotEmpty()) {
             coverImage = decodeSampledBitmap(pictureBytes, maxSidePx = 256)
@@ -171,13 +211,44 @@ private fun extractSongMetadata(context: Context, song: Song): SongExtraMetadata
         }
     }
 
+    val resolvedExt = when {
+        rawExt.isNotBlank() && rawExt != "audio" -> rawExt
+        mimeType.contains("mpeg") || mimeType.contains("mp3") -> "mp3"
+        mimeType.contains("flac") -> "flac"
+        mimeType.contains("mp4") || mimeType.contains("aac") || mimeType.contains("m4a") -> "m4a"
+        mimeType.contains("ogg") || mimeType.contains("vorbis") || mimeType.contains("opus") -> "ogg"
+        mimeType.contains("wav") -> "wav"
+        localFile != null && hasMp3Signature(localFile) -> "mp3"
+        else -> rawExt.ifBlank { "audio" }
+    }
+
     return SongExtraMetadata(
         coverBitmap = coverImage,
         durationMs = durationMs,
         sizeBytes = sizeBytes,
         addedTimestampMs = addedTimestampMs,
-        extension = ext
+        extension = resolvedExt,
+        bitrateKbps = bitrateKbps,
+        sampleRateHz = sampleRateHz,
+        artist = artist,
+        mimeType = mimeType
     )
+}
+
+private fun hasMp3Signature(file: File): Boolean {
+    return try {
+        val header = ByteArray(16)
+        val read = file.inputStream().use { it.read(header) }
+        if (read < 3) return false
+        val isId3 = header[0] == 'I'.code.toByte() &&
+            header[1] == 'D'.code.toByte() &&
+            header[2] == '3'.code.toByte()
+        val isMpegSync = (header[0].toInt() and 0xFF) == 0xFF &&
+            ((header[1].toInt() and 0xE0) == 0xE0)
+        isId3 || isMpegSync
+    } catch (_: Exception) {
+        false
+    }
 }
 
 private fun resolveContentSizeBytes(context: Context, uri: Uri): Long {

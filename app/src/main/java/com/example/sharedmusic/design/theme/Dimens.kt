@@ -53,10 +53,10 @@ object SharyDimens {
     val RoomTransportSelectionCircleSize: Dp = 42.dp
 
     // Полоса кружков участников комнаты над средней серой областью
-    val RoomParticipantsStripHeight: Dp = 86.dp
+    val RoomParticipantsStripHeight: Dp = 84.dp
     val RoomParticipantAvatarSize: Dp = 54.dp
     val RoomParticipantBadgeSize: Dp = 19.dp
-    val RoomMiniPlateSize: Dp = 68.dp
+    val RoomMiniPlateSize: Dp = 84.dp
 
     // Элементы плейлиста в 1-м окне (Библиотека)
     val SubTabBarHeight: Dp = 44.dp
@@ -76,7 +76,7 @@ object SharyDimens {
     val PlayerMiniPlateCornerRadius: Dp = 12.dp
     val PlayerMiniPlateArchLift: Dp = 24.dp
 
-    // На обычных вкладках средняя область слегка заходит за опущенный круг "+"
+    // Стандартный нижний отступ средней области
     val MiddleBottomInsetDefault: Dp =
         ScreenOuterMargin + BottomAreaBarHeight + 10.dp
 
