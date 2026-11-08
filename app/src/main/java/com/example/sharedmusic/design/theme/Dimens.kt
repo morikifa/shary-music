@@ -78,7 +78,7 @@ object SharyDimens {
 
     // На обычных вкладках средняя область слегка заходит за опущенный круг "+"
     val MiddleBottomInsetDefault: Dp =
-        ScreenOuterMargin + BottomAreaBarHeight + 4.dp
+        ScreenOuterMargin + BottomAreaBarHeight + 10.dp
 
     // Во вкладке «Комната» ДО создания комнаты (впадина и круг снизу убраны)
     val MiddleBottomInsetRoomLobby: Dp =
