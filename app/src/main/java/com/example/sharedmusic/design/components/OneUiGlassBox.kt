@@ -1,27 +1,21 @@
 package com.example.sharedmusic.design.components
 
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import com.example.sharedmusic.design.theme.SharyDimens
@@ -30,35 +24,38 @@ import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
 
-// Единая пружинящая анимация лёгкого увеличения значков при выборе и при зажиме пальцем
+private class PanelOffsetHolder {
+    var x: Float = 0f
+    var y: Float = 0f
+}
+
+// Быстрая и отзывчивая пружина масштабирования значков при нажатии/выборе.
+// Возвращает State<Float>, чтобы читать значение внутри graphicsLayer { ... } БЕЗ рекомпозиции иконки!
 @Composable
-fun rememberSharyInteractiveScale(
+fun rememberSharyInteractiveScaleState(
     isSelected: Boolean = false,
     isPressed: Boolean = false,
-    selectedScale: Float = 1.12f,
-    pressedScale: Float = 1.16f
-): Float {
+    selectedScale: Float = 1.11f,
+    pressedScale: Float = 1.15f
+): State<Float> {
     val target = when {
-        isPressed && isSelected -> max(selectedScale, pressedScale) + 0.04f
+        isPressed && isSelected -> max(selectedScale, pressedScale) + 0.03f
         isPressed -> pressedScale
         isSelected -> selectedScale
         else -> 1.0f
     }
-    val scale by animateFloatAsState(
+    return animateFloatAsState(
         targetValue = target,
         animationSpec = spring(
-            dampingRatio = 0.62f,
-            stiffness = Spring.StiffnessMediumLow
+            dampingRatio = 0.82f,
+            stiffness = 1100f
         ),
         label = "sharyInteractiveScale"
     )
-    return scale
 }
 
-// Полупрозрачный матовый контейнер для всех 3 серых областей:
-// 1) размывает (blur) векторную анимацию позади себя, делая волны и лучи внутри области мутнее;
-// 2) сохраняет честную полупрозрачность (fillColor);
-// 3) добавляет почти незаметное живое переливание цветом Milk в разных участках области
+// Полупрозрачный матовый контейнер для всех 3 серых областей без тяжёлого RenderEffect blur:
+// вся отрисовка мутного свечения и лёгкого переливания Milk выполняется в фазе drawBehind (0 рекомпозиций!)
 @Composable
 fun OneUiGlassBox(
     shape: Shape,
@@ -69,80 +66,74 @@ fun OneUiGlassBox(
     content: @Composable BoxScope.() -> Unit = {}
 ) {
     val surfaces = SharyThemeTokens.surfaces
-    val vibeState = LocalSharyVibeState.current
-    val rootSize = LocalSharyRootSize.current
-    var panelOffsetInRoot by remember { mutableStateOf(Offset.Zero) }
+    val vibeController = LocalSharyVibeController.current
+    val rootBounds = LocalSharyRootBounds.current
+    val brushes = rememberVibeCachedBrushes(surfaces)
+    val offsetHolder = remember { PanelOffsetHolder() }
 
     Box(
         modifier = modifier
             .onGloballyPositioned { coords ->
-                panelOffsetInRoot = coords.positionInRoot()
+                val pos = coords.positionInRoot()
+                offsetHolder.x = pos.x
+                offsetHolder.y = pos.y
             }
             .clip(shape)
+            .drawBehind {
+                val phi = vibeController.phaseRad.floatValue
+                val shimmerPhi = vibeController.shimmerPhaseRad.floatValue
+                val brightness = vibeController.baseBrightness.floatValue
+                val pulse = vibeController.pulse.floatValue
+
+                val w = size.width
+                val h = size.height
+                val fullW = if (rootBounds.widthPx > 0f) rootBounds.widthPx else w
+                val fullH = if (rootBounds.heightPx > 0f) rootBounds.heightPx else h
+
+                // 1. Мягкая матовая вуаль приглушает чёткие линии волн позади панели, сохраняя полупрозрачность
+                drawRect(color = surfaces.backgroundBase.copy(alpha = 0.46f))
+
+                // 2. Широкое размытое свечение фоновой анимации в точных координатах экрана (делает фон внутри области мутнее)
+                withTransform({
+                    translate(left = -offsetHolder.x, top = -offsetHolder.y)
+                }) {
+                    drawSyncedVibeClouds(
+                        phi = phi,
+                        brightness = brightness,
+                        pulse = pulse,
+                        sceneWidth = fullW,
+                        sceneHeight = fullH,
+                        brushes = brushes,
+                        alphaMultiplier = 0.88f,
+                        radiusScale = 1.18f
+                    )
+                }
+
+                // 3. Основной полупрозрачный серый цвет стеклянной области
+                drawRect(color = fillColor)
+
+                // 4. Почти незаметное плавное переливание цветом Milk в разных участках области
+                val r = max(w, h).coerceAtLeast(1f) * 0.56f
+                val p = shimmerPhi + offsetHolder.y * 0.0035f
+                drawScaledUnitCircle(
+                    cx = w * (0.24f + 0.18f * sin(p)),
+                    cy = h * (0.32f + 0.22f * cos(p * 1.3f)),
+                    radius = r,
+                    brush = brushes.milkShimmer
+                )
+                drawScaledUnitCircle(
+                    cx = w * (0.78f + 0.16f * cos(p + 2.1f)),
+                    cy = h * (0.68f + 0.20f * sin(p + 1.4f)),
+                    radius = r * 0.85f,
+                    brush = brushes.milkShimmer
+                )
+            }
             .border(
                 width = SharyDimens.GlassBorderWidth,
                 color = borderColor,
                 shape = shape
             )
-    ) {
-        // 1. Размытая (мутная) проекция фоновой векторной анимации строго внутри контура серой области
-        SharyFrostedPanelBackdrop(
-            state = vibeState,
-            rootSize = rootSize,
-            panelOffsetInRoot = panelOffsetInRoot,
-            modifier = Modifier.matchParentSize()
-        )
-
-        // 2. Полупрозрачный серый матовый слой
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(fillColor)
-        )
-
-        // 3. Едва заметное переливание цветом Milk в разных участках зоны с сохранением полупрозрачности
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val w = size.width
-            val h = size.height
-            val r = max(w, h).coerceAtLeast(1f) * 0.58f
-            val zoneSeed = (panelOffsetInRoot.y * 0.004f)
-            val p = vibeState.shimmerPhaseRad + zoneSeed
-
-            val spot1 = Offset(
-                x = w * (0.24f + 0.18f * sin(p)),
-                y = h * (0.32f + 0.22f * cos(p * 1.3f))
-            )
-            val spot2 = Offset(
-                x = w * (0.78f + 0.16f * cos(p + 2.1f)),
-                y = h * (0.68f + 0.20f * sin(p + 1.4f))
-            )
-
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(surfaces.milkShimmerSpot, Color.Transparent),
-                    center = spot1,
-                    radius = r
-                ),
-                radius = r,
-                center = spot1
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(surfaces.milkShimmerSpot, Color.Transparent),
-                    center = spot2,
-                    radius = r * 0.85f
-                ),
-                radius = r * 0.85f,
-                center = spot2
-            )
-        }
-
-        // 4. Чёткое содержимое области (иконки, списки, текст без размытия)
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(contentPadding),
-            content = content
-        )
-    }
+            .padding(contentPadding),
+        content = content
+    )
 }

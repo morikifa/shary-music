@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.sharedmusic.design.components.SharyBackgroundArea
 import com.example.sharedmusic.design.components.SharyBottomArea
@@ -99,13 +100,13 @@ fun SharyShellScreen(
     val combinedReactionTrigger = internalReactionCount + externalReactionTrigger
     val triggerVibeReaction: () -> Unit = { internalReactionCount += 1 }
 
-    val middleBottomInset by animateDpAsState(
+    val middleBottomInsetState = animateDpAsState(
         targetValue = if (isRoomTab) {
             SharyDimens.MiddleBottomInsetRoom
         } else {
             SharyDimens.MiddleBottomInsetDefault
         },
-        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "middleAreaBottomInset"
     )
 
@@ -138,13 +139,24 @@ fun SharyShellScreen(
             )
 
             // 2-я серая область: Средняя полупрозрачная матовая панель с острым правым верхним углом
+            // Чтение middleBottomInsetState.value происходит только на фазе layout без пересборки дерева UI
             SharyMiddleArea(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(
-                        top = middleTopInset,
-                        bottom = middleBottomInset
-                    ),
+                    .layout { measurable, constraints ->
+                        val topPx = middleTopInset.roundToPx()
+                        val bottomPx = middleBottomInsetState.value.roundToPx()
+                        val targetHeight = (constraints.maxHeight - topPx - bottomPx).coerceAtLeast(0)
+                        val placeable = measurable.measure(
+                            constraints.copy(
+                                minHeight = targetHeight,
+                                maxHeight = targetHeight
+                            )
+                        )
+                        layout(constraints.maxWidth, constraints.maxHeight) {
+                            placeable.placeRelative(0, topPx)
+                        }
+                    },
                 content = {
                     if (selectedTab == SharyTab.LIBRARY) {
                         SharyLibraryContent(
@@ -292,7 +304,7 @@ private fun SharyShellLibraryWithSongsPreview() {
     }
 }
 
-// Превью 2: Пустая «Библиотека» со значком и стрелкой к кнопке "+" (без текста)
+// Превью 2: Пустая «Библиотека» с увеличенным в 2 раза значком отсутствия треков (без стрелки и без текста)
 @Preview(
     name = "SHARY Empty Library",
     showBackground = true,

@@ -7,7 +7,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,7 +17,8 @@ import com.example.sharedmusic.design.screens.SharyShellScreen
 import com.example.sharedmusic.logic.viewmodel.MusicViewModel
 import kotlin.math.abs
 
-// Корневая точка входа UI: связывает каркас SHARY, плейлист, избранное, поиск с недавними и управление музыкой
+// Корневая точка входа UI: связывает каркас SHARY, плейлист, избранное, поиск с недавними и управление музыкой.
+// Позиция трека отслеживается в фоновой корутине без пересборки UI каждые 250 мс.
 @Composable
 fun AppNavigation() {
     val context = LocalContext.current.applicationContext
@@ -37,6 +37,8 @@ fun AppNavigation() {
         mutableStateOf(FavoriteSongsStore.loadRecentSearches(context))
     }
     var externalReactionTrigger by rememberSaveable { mutableIntStateOf(0) }
+
+    val favoriteSongIdSet = remember(favoriteSongIds) { favoriteSongIds.toSet() }
 
     val recordRecent: (String) -> Unit = { rawText ->
         val updated = FavoriteSongsStore.recordRecentSearch(recentSearches, rawText)
@@ -57,23 +59,23 @@ fun AppNavigation() {
     val songs by musicViewModel.songs.collectAsState()
     val currentSong by musicViewModel.currentSong.collectAsState()
     val isPlaying by musicViewModel.isPlaying.collectAsState()
-    val positionMs by musicViewModel.positionMs.collectAsState()
 
-    // Отслеживаем перемотку трека (если позиция изменилась скачком > 1.8 сек — даём импульс волнам)
-    var lastObservedSongId by remember { mutableStateOf<String?>(null) }
-    var lastObservedPositionMs by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(positionMs, currentSong?.id) {
-        val activeId = currentSong?.id
-        if (activeId != null && activeId == lastObservedSongId) {
-            if (abs(positionMs - lastObservedPositionMs) > 1_800L) {
-                externalReactionTrigger += 1
+    // Слушаем positionMs напрямую во Flow (без collectAsState в корне!), чтобы не вызывать лишние рекомпозиции 4 раза в секунду
+    LaunchedEffect(musicViewModel) {
+        var lastSongId: String? = null
+        var lastPosMs = 0L
+        musicViewModel.positionMs.collect { posMs ->
+            val activeId = musicViewModel.currentSong.value?.id
+            if (activeId != null && activeId == lastSongId) {
+                if (abs(posMs - lastPosMs) > 1_800L) {
+                    externalReactionTrigger += 1
+                }
             }
+            lastSongId = activeId
+            lastPosMs = posMs
         }
-        lastObservedSongId = activeId
-        lastObservedPositionMs = positionMs
     }
 
-    // Системное окно выбора 1 или нескольких аудиофайлов по нажатию на "+"
     val musicPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetMultipleContents()
     ) { uris ->
@@ -94,7 +96,7 @@ fun AppNavigation() {
         onAddSongsClick = { musicPickerLauncher.launch("audio/*") },
         songs = songs,
         currentSongId = currentSong?.id,
-        favoriteSongIds = favoriteSongIds.toSet(),
+        favoriteSongIds = favoriteSongIdSet,
         isSearchActive = isSearchActive,
         searchQuery = searchQuery,
         onSearchQueryChange = { newQuery -> searchQuery = newQuery },
@@ -157,7 +159,8 @@ fun AppNavigation() {
         },
         onPreviousClick = {
             if (songs.isNotEmpty()) {
-                if (positionMs > 3_000L && currentSong != null) {
+                val currentPosMs = musicViewModel.positionMs.value
+                if (currentPosMs > 3_000L && currentSong != null) {
                     musicViewModel.seekTo(0L)
                 } else {
                     val currentIdx = songs.indexOfFirst { it.id == currentSong?.id }

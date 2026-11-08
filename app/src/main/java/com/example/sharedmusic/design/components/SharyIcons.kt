@@ -681,71 +681,51 @@ fun SharyTrashIcon(
     }
 }
 
-// Крупный значок пустого списка (БЕЗ текста внизу) с удлинённой стрелкой ниже по направлению к кнопке "+"
+// Увеличенный в 2 раза значок пустого списка (БЕЗ стрелки и БЕЗ текста)
 @Composable
 fun SharyEmptyPlaylistEmblem(
     primaryTint: Color,
     accentTint: Color,
-    modifier: Modifier = Modifier.size(
-        width = SharyDimens.EmptyStateIconWidth,
-        height = SharyDimens.EmptyStateIconHeight
-    )
+    modifier: Modifier = Modifier.size(SharyDimens.EmptyStateIconSize)
 ) {
     Canvas(modifier = modifier) {
-        val u = size.width / 96f
-        val h = size.height
+        val u = size.minDimension / 96f
         val cardStroke = Stroke(
             width = 2.6f * u,
             cap = StrokeCap.Round,
             join = StrokeJoin.Round
         )
 
-        // Скруглённая карточка трека со знаком вопроса и крестиком
+        // Крупная скруглённая карточка трека со знаком вопроса по центру (без стрелки вниз)
         drawRoundRect(
             color = primaryTint,
-            topLeft = Offset(20f * u, 8f * u),
-            size = Size(56f * u, 50f * u),
-            cornerRadius = CornerRadius(12f * u, 12f * u),
+            topLeft = Offset(12f * u, 16f * u),
+            size = Size(68f * u, 64f * u),
+            cornerRadius = CornerRadius(15f * u, 15f * u),
             style = cardStroke
         )
 
         val questionArc = Path().apply {
-            moveTo(41.0f * u, 25.0f * u)
-            cubicTo(41.0f * u, 19.4f * u, 55.0f * u, 19.4f * u, 55.0f * u, 26.0f * u)
-            cubicTo(55.0f * u, 30.5f * u, 48.0f * u, 31.4f * u, 48.0f * u, 36.6f * u)
+            moveTo(37.5f * u, 37.5f * u)
+            cubicTo(37.5f * u, 29.8f * u, 54.5f * u, 29.8f * u, 54.5f * u, 38.6f * u)
+            cubicTo(54.5f * u, 44.6f * u, 46.0f * u, 45.8f * u, 46.0f * u, 52.4f * u)
         }
         drawPath(path = questionArc, color = primaryTint, style = cardStroke)
         drawCircle(
             color = primaryTint,
-            radius = 2.0f * u,
-            center = Offset(48f * u, 43.8f * u)
+            radius = 2.5f * u,
+            center = Offset(46f * u, 61.8f * u)
         )
 
+        // Круглый значок отсутствия ("×") в правом верхнем углу карточки
         drawCircle(
             color = accentTint,
-            radius = 10f * u,
-            center = Offset(74f * u, 14f * u)
+            radius = 12.5f * u,
+            center = Offset(77f * u, 20f * u)
         )
-        val crossStroke = 2.2f * u
-        drawLine(primaryTint, Offset(70.4f * u, 10.4f * u), Offset(77.6f * u, 17.6f * u), crossStroke, StrokeCap.Round)
-        drawLine(primaryTint, Offset(77.6f * u, 10.4f * u), Offset(70.4f * u, 17.6f * u), crossStroke, StrokeCap.Round)
-
-        // Опущенная ниже направляющая стрелка прямо к кнопке "+" внизу
-        val arrowStartY = 68f * u
-        val arrowTipY = (h - 6f * u).coerceAtLeast(arrowStartY + 24f * u)
-        drawLine(
-            color = primaryTint,
-            start = Offset(48f * u, arrowStartY),
-            end = Offset(48f * u, arrowTipY),
-            strokeWidth = 2.8f * u,
-            cap = StrokeCap.Round
-        )
-        val downArrow = Path().apply {
-            moveTo(38.0f * u, arrowTipY - 10.5f * u)
-            lineTo(48.0f * u, arrowTipY)
-            lineTo(58.0f * u, arrowTipY - 10.5f * u)
-        }
-        drawPath(path = downArrow, color = primaryTint, style = cardStroke)
+        val crossStroke = 2.5f * u
+        drawLine(primaryTint, Offset(72.5f * u, 15.5f * u), Offset(81.5f * u, 24.5f * u), crossStroke, StrokeCap.Round)
+        drawLine(primaryTint, Offset(81.5f * u, 15.5f * u), Offset(72.5f * u, 24.5f * u), crossStroke, StrokeCap.Round)
     }
 }
 

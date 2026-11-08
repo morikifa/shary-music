@@ -3,7 +3,6 @@ package com.example.sharedmusic.design.components
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -27,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -90,19 +90,19 @@ fun SharyBottomArea(
 
     val centerInteraction = remember { MutableInteractionSource() }
     val isCenterPressed by centerInteraction.collectIsPressedAsState()
-    val centerScale = rememberSharyInteractiveScale(
+    val centerScaleState = rememberSharyInteractiveScaleState(
         isSelected = isRoomTab && isPlaying,
         isPressed = isCenterPressed,
         selectedScale = 1.05f,
         pressedScale = 1.10f
     )
-    val centerContainerColor by animateColorAsState(
+    val centerContainerColorState = animateColorAsState(
         targetValue = if (isCenterPressed) {
             surfaces.addCircleContainerPressed
         } else {
             surfaces.addCircleContainer
         },
-        animationSpec = tween(durationMillis = 140),
+        animationSpec = tween(durationMillis = 110),
         label = "centerActionCircleColor"
     )
 
@@ -180,21 +180,24 @@ fun SharyBottomArea(
             }
         }
 
-        // Центральный круг (70.dp) с плавным увеличением при зажиме
+        // Центральный круг 70.dp (масштаб и цвет читаются только в фазе отрисовки без рекомпозиций)
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .size(addButtonSize)
                 .graphicsLayer {
-                    scaleX = centerScale
-                    scaleY = centerScale
+                    val s = centerScaleState.value
+                    scaleX = s
+                    scaleY = s
                 }
                 .semantics {
                     contentDescription = centerActionLabel
                     role = Role.Button
                 }
                 .clip(CircleShape)
-                .background(centerContainerColor)
+                .drawBehind {
+                    drawRect(color = centerContainerColorState.value)
+                }
                 .clickable(
                     interactionSource = centerInteraction,
                     indication = null,
@@ -210,7 +213,7 @@ fun SharyBottomArea(
         ) {
             Crossfade(
                 targetState = isRoomTab,
-                animationSpec = tween(durationMillis = 180),
+                animationSpec = tween(durationMillis = 150),
                 label = "centerIconMode"
             ) { roomMode ->
                 if (roomMode) {
@@ -226,7 +229,6 @@ fun SharyBottomArea(
     }
 }
 
-// Значок нижней панели: идеальный круг подложки + лёгкое увеличение при выборе и при зажиме
 @Composable
 private fun BottomTabItem(
     tab: SharyTab,
@@ -237,15 +239,18 @@ private fun BottomTabItem(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val label = stringResource(tab.labelResId)
-    val iconScale = rememberSharyInteractiveScale(isSelected = isSelected, isPressed = isPressed)
+    val iconScaleState = rememberSharyInteractiveScaleState(
+        isSelected = isSelected,
+        isPressed = isPressed
+    )
 
-    val circleColor by animateColorAsState(
+    val circleColorState = animateColorAsState(
         targetValue = when {
             isSelected -> surfaces.navSelectionCircleSelected
             isPressed -> surfaces.navSelectionCirclePressed
             else -> Color.Transparent
         },
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = tween(durationMillis = 120),
         label = "tabSelectionCircle"
     )
 
@@ -255,7 +260,7 @@ private fun BottomTabItem(
         } else {
             surfaces.navIconInactive
         },
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = tween(durationMillis = 120),
         label = "tabIconTint"
     )
 
@@ -273,7 +278,7 @@ private fun BottomTabItem(
                 val maxRadius = size.minDimension / 2f
                 val desiredRadius = (targetCircleDiameter.toPx() / 2f).coerceAtMost(maxRadius)
                 drawCircle(
-                    color = circleColor,
+                    color = circleColorState.value,
                     radius = desiredRadius
                 )
             }
@@ -286,8 +291,9 @@ private fun BottomTabItem(
     ) {
         Box(
             modifier = Modifier.graphicsLayer {
-                scaleX = iconScale
-                scaleY = iconScale
+                val s = iconScaleState.value
+                scaleX = s
+                scaleY = s
             },
             contentAlignment = Alignment.Center
         ) {
@@ -330,7 +336,7 @@ class BottomDockNotchShape(
         if (leftShoulderX <= corner || rightShoulderX >= w - corner) {
             val fallback = Path().apply {
                 addRoundRect(
-                    androidx.compose.ui.geometry.RoundRect(
+                    RoundRect(
                         rect = Rect(0f, 0f, w, h),
                         radiusX = corner,
                         radiusY = corner

@@ -1,14 +1,8 @@
 package com.example.sharedmusic.design.components
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,11 +15,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -79,11 +75,8 @@ private enum class LibraryFilterTab {
 private const val MAX_RECENT_VISIBLE_CHARS = 30
 
 // Содержимое средней области в 1-м окне (Библиотека):
-// - в обычном режиме сверху 2 подвкладки (все треки / избранное);
-// - при нажатии на поиск обе подвкладки сливаются в единую строку ввода с нереагирующей лупой и кнопкой сортировки справа;
-// - под строкой поиска — до 8 недавних записей (до 30 символов с затуханием, последняя с эффектом пропадания, крестик и «Очистить»);
-// - фильтрация треков по введённым символам в том же порядке + сортировка/фильтрация MP3;
-// - пустое состояние — только значок со стрелкой ниже к кнопке "+" (без текста).
+// - плавный и быстрый переход без ежекадрового пересчёта высоты списка;
+// - пустое состояние — увеличенный в 2 раза значок отсутствия треков без стрелки и без текста.
 @Composable
 fun SharyLibraryContent(
     songs: List<Song>,
@@ -122,8 +115,7 @@ fun SharyLibraryContent(
             if (query.isEmpty()) {
                 songs
             } else {
-                // Оставляем песни, в названиях которых символы идут в данном порядке (подстрока без учёта регистра)
-                songs.filter { song -> song.title.contains(query, ignoreCase = true) }
+                songs.filter { song -> containsCharsInOrder(title = song.title, query = query) }
             }
         } else {
             when (activeFilter) {
@@ -148,12 +140,10 @@ fun SharyLibraryContent(
             .fillMaxSize()
             .padding(horizontal = 4.dp, vertical = 4.dp)
     ) {
-        // Верхняя полоса: плавное слияние 2 панелей (все/избранное) в единую поисковую строку
-        AnimatedContent(
+        // Быстрое переключение между 2 вкладками и строкой поиска (фиксированная высота 44.dp — 0 лишних пересчётов макета)
+        Crossfade(
             targetState = isSearchActive,
-            transitionSpec = {
-                fadeIn(animationSpec = tween(200)) togetherWith fadeOut(animationSpec = tween(160))
-            },
+            animationSpec = tween(durationMillis = 140),
             label = "libraryHeaderMerge"
         ) { searchMode ->
             if (searchMode) {
@@ -201,12 +191,8 @@ fun SharyLibraryContent(
             }
         }
 
-        // Блок последних искавшихся записей (макс. 8, у последней эффект пропадания, до 30 символов с затуханием, крестик и «Очистить»)
-        AnimatedVisibility(
-            visible = isSearchActive && searchQuery.isEmpty() && recentSearches.isNotEmpty(),
-            enter = fadeIn(tween(180)) + expandVertically(tween(200)),
-            exit = fadeOut(tween(140)) + shrinkVertically(tween(160))
-        ) {
+        // Блок недавних записей без покадрового expandVertically (чтобы LazyColumn не пересчитывал высоту 20 раз подряд)
+        if (isSearchActive && searchQuery.isEmpty() && recentSearches.isNotEmpty()) {
             RecentSearchesSection(
                 entries = recentSearches.take(8),
                 onEntryClick = onSelectRecentSearch,
@@ -218,17 +204,23 @@ fun SharyLibraryContent(
         Spacer(modifier = Modifier.height(8.dp))
 
         if (displayedSongs.isEmpty()) {
-            // Только значок об отсутствии треков и опущенная ниже стрелка к кнопке "+" (без текста)
+            // Крупный (в 2 раза увеличенный) значок того, что треков нет — по центру, без стрелки и без текста
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
-                    .padding(bottom = 14.dp),
-                contentAlignment = Alignment.BottomCenter
+                    .weight(1f),
+                contentAlignment = Alignment.Center
             ) {
                 SharyEmptyPlaylistEmblem(
                     primaryTint = surfaces.textSecondary,
-                    accentTint = surfaces.navSelectionCircleSelected
+                    accentTint = surfaces.navSelectionCircleSelected,
+                    modifier = Modifier
+                        .sizeIn(
+                            maxWidth = SharyDimens.EmptyStateIconSize,
+                            maxHeight = SharyDimens.EmptyStateIconSize
+                        )
+                        .fillMaxSize(0.72f)
+                        .aspectRatio(1f)
                 )
             }
         } else {
@@ -263,7 +255,6 @@ fun SharyLibraryContent(
     }
 }
 
-// Единая слитая поисковая панель: [Поле ввода]  [Нереагирующая лупа]  |  [Кнопка сортировки ⇅]
 @Composable
 private fun MergedSearchHeaderBar(
     query: String,
@@ -279,17 +270,17 @@ private fun MergedSearchHeaderBar(
     val sortInteraction = remember { MutableInteractionSource() }
     val isSortPressed by sortInteraction.collectIsPressedAsState()
     val isSortActive = sortMode != SongSortMode.DEFAULT
-    val sortScale = rememberSharyInteractiveScale(
+    val sortScaleState = rememberSharyInteractiveScaleState(
         isSelected = isSortActive,
         isPressed = isSortPressed
     )
-    val sortCircleColor by animateColorAsState(
+    val sortCircleColorState = animateColorAsState(
         targetValue = when {
             isSortActive -> surfaces.navSelectionCircleSelected
             isSortPressed -> surfaces.navSelectionCirclePressed
             else -> Color.Transparent
         },
-        animationSpec = tween(140),
+        animationSpec = tween(120),
         label = "sortCircleColor"
     )
     val sortTint by animateColorAsState(
@@ -298,7 +289,7 @@ private fun MergedSearchHeaderBar(
         } else {
             surfaces.navIconInactive
         },
-        animationSpec = tween(140),
+        animationSpec = tween(120),
         label = "sortIconTint"
     )
 
@@ -359,7 +350,6 @@ private fun MergedSearchHeaderBar(
 
         Spacer(modifier = Modifier.width(6.dp))
 
-        // Разделительная риска перед кнопкой сортировки
         Box(
             modifier = Modifier
                 .width(1.dp)
@@ -369,7 +359,6 @@ private fun MergedSearchHeaderBar(
 
         Spacer(modifier = Modifier.width(2.dp))
 
-        // Крайний правый значок сортировки и фильтрации
         val sortDescription = stringResource(sortMode.labelResId)
         Box(
             modifier = Modifier
@@ -381,7 +370,7 @@ private fun MergedSearchHeaderBar(
                 }
                 .drawBehind {
                     drawCircle(
-                        color = sortCircleColor,
+                        color = sortCircleColorState.value,
                         radius = size.minDimension / 2f
                     )
                 }
@@ -394,8 +383,9 @@ private fun MergedSearchHeaderBar(
         ) {
             Box(
                 modifier = Modifier.graphicsLayer {
-                    scaleX = sortScale
-                    scaleY = sortScale
+                    val s = sortScaleState.value
+                    scaleX = s
+                    scaleY = s
                 },
                 contentAlignment = Alignment.Center
             ) {
@@ -409,8 +399,6 @@ private fun MergedSearchHeaderBar(
     }
 }
 
-// Секция недавних поисков: до 8 маленьких скруглённых прямоугольников, последняя запись плавно пропадает,
-// в каждой максимум 30 символов с эффектом пропадания справа + крестик удаления + снизу «Очистить»
 @Composable
 private fun RecentSearchesSection(
     entries: List<String>,
@@ -439,10 +427,12 @@ private fun RecentSearchesSection(
             )
         }
 
-        // Кнопка «Очистить» под всеми недавними записями
         val clearInteraction = remember { MutableInteractionSource() }
         val isClearPressed by clearInteraction.collectIsPressedAsState()
-        val clearScale = rememberSharyInteractiveScale(isSelected = false, isPressed = isClearPressed)
+        val clearScaleState = rememberSharyInteractiveScaleState(
+            isSelected = false,
+            isPressed = isClearPressed
+        )
 
         Box(
             modifier = Modifier
@@ -457,8 +447,9 @@ private fun RecentSearchesSection(
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
                     .graphicsLayer {
-                        scaleX = clearScale
-                        scaleY = clearScale
+                        val s = clearScaleState.value
+                        scaleX = s
+                        scaleY = s
                     }
                     .clip(RoundedCornerShape(6.dp))
                     .clickable(
@@ -487,7 +478,10 @@ private fun RecentSearchChipRow(
 
     val removeInteraction = remember { MutableInteractionSource() }
     val isRemovePressed by removeInteraction.collectIsPressedAsState()
-    val removeScale = rememberSharyInteractiveScale(isSelected = false, isPressed = isRemovePressed)
+    val removeScaleState = rememberSharyInteractiveScaleState(
+        isSelected = false,
+        isPressed = isRemovePressed
+    )
 
     val rowFadeModifier = if (applyBottomFadeOut) {
         Modifier
@@ -521,7 +515,6 @@ private fun RecentSearchChipRow(
             .padding(start = 10.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Максимум 30 видимых символов с плавным эффектом пропадания на правом краю, если название длиннее
         val textFadeModifier = if (needsCharFade) {
             Modifier
                 .weight(1f)
@@ -557,7 +550,6 @@ private fun RecentSearchChipRow(
 
         Spacer(modifier = Modifier.width(4.dp))
 
-        // Маленький крестик удаления отдельной записи
         Box(
             modifier = Modifier
                 .size(22.dp)
@@ -577,8 +569,9 @@ private fun RecentSearchChipRow(
                 modifier = Modifier
                     .size(12.dp)
                     .graphicsLayer {
-                        scaleX = removeScale
-                        scaleY = removeScale
+                        val s = removeScaleState.value
+                        scaleX = s
+                        scaleY = s
                     }
             )
         }
@@ -596,16 +589,19 @@ private fun LibrarySubTabButton(
     val surfaces = SharyThemeTokens.surfaces
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale = rememberSharyInteractiveScale(isSelected = isSelected, isPressed = isPressed)
+    val scaleState = rememberSharyInteractiveScaleState(
+        isSelected = isSelected,
+        isPressed = isPressed
+    )
     val tabShape = RoundedCornerShape(SharyDimens.PanelInnerElementRadius)
 
-    val containerColor by animateColorAsState(
+    val containerColorState = animateColorAsState(
         targetValue = when {
             isSelected -> surfaces.navSelectionCircleSelected
             isPressed -> surfaces.navSelectionCirclePressed
             else -> surfaces.songRowFill
         },
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = tween(durationMillis = 120),
         label = "subTabFill"
     )
 
@@ -615,7 +611,7 @@ private fun LibrarySubTabButton(
         } else {
             surfaces.navIconInactive
         },
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = tween(durationMillis = 120),
         label = "subTabIconTint"
     )
 
@@ -628,7 +624,9 @@ private fun LibrarySubTabButton(
                 selected = isSelected
             }
             .clip(tabShape)
-            .background(containerColor)
+            .drawBehind {
+                drawRect(color = containerColorState.value)
+            }
             .border(
                 width = SharyDimens.GlassBorderWidth,
                 color = surfaces.songRowBorder,
@@ -643,8 +641,9 @@ private fun LibrarySubTabButton(
     ) {
         Box(
             modifier = Modifier.graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
             },
             contentAlignment = Alignment.Center
         ) {
@@ -664,18 +663,18 @@ private fun SharySongRow(
     onDeleteClick: () -> Unit
 ) {
     val surfaces = SharyThemeTokens.surfaces
-    val fallbackMeta by rememberSongExtraMetadata(song)
-    val metadata = preloadedMetadata ?: fallbackMeta
+    // Не создаём лишние корутины produceState, если метаданные уже загружены в общей карте
+    val metadata = preloadedMetadata ?: rememberSongExtraMetadata(song).value
     val rowShape = RoundedCornerShape(SharyDimens.PanelInnerElementRadius)
     val coverShape = RoundedCornerShape(SharyDimens.PanelInnerElementRadius)
 
-    val rowBackground by animateColorAsState(
+    val rowBackgroundState = animateColorAsState(
         targetValue = if (isCurrentSong) {
             surfaces.songRowActiveFill
         } else {
             surfaces.songRowFill
         },
-        animationSpec = tween(durationMillis = 160),
+        animationSpec = tween(durationMillis = 140),
         label = "songRowBackground"
     )
 
@@ -695,7 +694,9 @@ private fun SharySongRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(rowShape)
-            .background(rowBackground)
+            .drawBehind {
+                drawRect(color = rowBackgroundState.value)
+            }
             .border(
                 width = SharyDimens.GlassBorderWidth,
                 color = surfaces.songRowBorder,
@@ -760,7 +761,7 @@ private fun SharySongRow(
         }
         val heartTint by animateColorAsState(
             targetValue = if (isFavorite) surfaces.heartActive else surfaces.navIconInactive,
-            animationSpec = tween(durationMillis = 150),
+            animationSpec = tween(durationMillis = 120),
             label = "songHeartTint"
         )
         SongRowIconButton(
@@ -798,15 +799,18 @@ private fun SongRowIconButton(
     val surfaces = SharyThemeTokens.surfaces
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale = rememberSharyInteractiveScale(isSelected = isSelected, isPressed = isPressed)
+    val scaleState = rememberSharyInteractiveScaleState(
+        isSelected = isSelected,
+        isPressed = isPressed
+    )
 
-    val pressCircleColor by animateColorAsState(
+    val pressCircleColorState = animateColorAsState(
         targetValue = if (isPressed) {
             surfaces.navSelectionCirclePressed
         } else {
             Color.Transparent
         },
-        animationSpec = tween(durationMillis = 120),
+        animationSpec = tween(durationMillis = 100),
         label = "songRowActionCircle"
     )
 
@@ -819,7 +823,7 @@ private fun SongRowIconButton(
             }
             .drawBehind {
                 drawCircle(
-                    color = pressCircleColor,
+                    color = pressCircleColorState.value,
                     radius = size.minDimension / 2f
                 )
             }
@@ -832,8 +836,9 @@ private fun SongRowIconButton(
     ) {
         Box(
             modifier = Modifier.graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
             },
             contentAlignment = Alignment.Center
         ) {
