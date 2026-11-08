@@ -40,4 +40,10 @@
     <string name="action_sort_title_desc">По названию (Я–А)</string>
     <string name="action_sort_only_mp3">Только MP3</string>
     <string name="action_sort_non_mp3">Кроме MP3</string>
+    <string name="action_leave_room">Выйти из комнаты</string>
+    <string name="action_copy_room_code">Скопировать код комнаты</string>
+    <string name="action_share_room_code">Поделиться кодом комнаты</string>
+    <string name="action_open_room_chat">Открыть чат комнаты</string>
+    <string name="action_download_room_song">Скачать песню в свою библиотеку</string>
+    <string name="room_song_already_saved">Песня уже добавлена в библиотеку</string>
 </resources>

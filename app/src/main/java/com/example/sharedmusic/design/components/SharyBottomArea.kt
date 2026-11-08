@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -52,7 +53,9 @@ import kotlin.math.atan2
 import kotlin.math.min
 import kotlin.math.sqrt
 
-// Область 4 (из 4): Нижняя полупрозрачная матовая панель навигации с центральным кругом 70.dp
+// Область 4 (из 4): Нижняя полупрозрачная матовая панель навигации.
+// На вкладке «Комната» ДО создания/входа в комнату (showCenterButtonAndNotch = false)
+// впадина и центральная кнопка полностью убраны.
 @Composable
 fun SharyBottomArea(
     selectedTab: SharyTab,
@@ -60,6 +63,7 @@ fun SharyBottomArea(
     onAddSongsClick: () -> Unit,
     onPlayPauseClick: () -> Unit = {},
     isPlaying: Boolean = false,
+    showCenterButtonAndNotch: Boolean = true,
     modifier: Modifier = Modifier,
     barHeight: Dp = SharyDimens.BottomAreaBarHeight,
     outerCornerRadius: Dp = SharyDimens.PanelOuterRadius,
@@ -71,21 +75,30 @@ fun SharyBottomArea(
     val surfaces = SharyThemeTokens.surfaces
     val isRoomTab = selectedTab == SharyTab.ROOM
 
-    val circleProtrusionAboveBar = (addButtonSize / 2) - cutoutCenterOffsetY
+    val circleProtrusionAboveBar = if (showCenterButtonAndNotch) {
+        (addButtonSize / 2) - cutoutCenterOffsetY
+    } else {
+        0.dp
+    }
     val totalWrapperHeight = barHeight + circleProtrusionAboveBar
 
-    val dockShape = remember(
+    val dockShape: Shape = remember(
+        showCenterButtonAndNotch,
         outerCornerRadius,
         cutoutOuterRadius,
         cutoutShoulderRadius,
         cutoutCenterOffsetY
     ) {
-        BottomDockNotchShape(
-            cornerRadius = outerCornerRadius,
-            cutoutRadius = cutoutOuterRadius,
-            shoulderRadius = cutoutShoulderRadius,
-            cutoutCenterOffsetY = cutoutCenterOffsetY
-        )
+        if (showCenterButtonAndNotch) {
+            BottomDockNotchShape(
+                cornerRadius = outerCornerRadius,
+                cutoutRadius = cutoutOuterRadius,
+                shoulderRadius = cutoutShoulderRadius,
+                cutoutCenterOffsetY = cutoutCenterOffsetY
+            )
+        } else {
+            RoundedCornerShape(outerCornerRadius)
+        }
     }
 
     val centerInteraction = remember { MutableInteractionSource() }
@@ -132,16 +145,58 @@ fun SharyBottomArea(
             borderColor = surfaces.barBorder,
             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            if (showCenterButtonAndNotch) {
                 Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(
-                        SharyDimens.BottomNavIconSpacing,
-                        Alignment.CenterHorizontally
-                    ),
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            SharyDimens.BottomNavIconSpacing,
+                            Alignment.CenterHorizontally
+                        ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BottomTabItem(
+                            tab = SharyTab.LIBRARY,
+                            isSelected = selectedTab == SharyTab.LIBRARY,
+                            onClick = { onTabSelect(SharyTab.LIBRARY) }
+                        )
+                        BottomTabItem(
+                            tab = SharyTab.ROOM,
+                            isSelected = selectedTab == SharyTab.ROOM,
+                            onClick = { onTabSelect(SharyTab.ROOM) }
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(SharyDimens.BottomNotchHorizontalSpan))
+
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            SharyDimens.BottomNavIconSpacing,
+                            Alignment.CenterHorizontally
+                        ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BottomTabItem(
+                            tab = SharyTab.SETTINGS,
+                            isSelected = selectedTab == SharyTab.SETTINGS,
+                            onClick = { onTabSelect(SharyTab.SETTINGS) }
+                        )
+                        BottomTabItem(
+                            tab = SharyTab.PROFILE,
+                            isSelected = selectedTab == SharyTab.PROFILE,
+                            onClick = { onTabSelect(SharyTab.PROFILE) }
+                        )
+                    }
+                }
+            } else {
+                // До создания комнаты: без центральной впадины, 4 иконки аккуратно выстроены в ряд
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     BottomTabItem(
@@ -154,18 +209,6 @@ fun SharyBottomArea(
                         isSelected = selectedTab == SharyTab.ROOM,
                         onClick = { onTabSelect(SharyTab.ROOM) }
                     )
-                }
-
-                Spacer(modifier = Modifier.width(SharyDimens.BottomNotchHorizontalSpan))
-
-                Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(
-                        SharyDimens.BottomNavIconSpacing,
-                        Alignment.CenterHorizontally
-                    ),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
                     BottomTabItem(
                         tab = SharyTab.SETTINGS,
                         isSelected = selectedTab == SharyTab.SETTINGS,
@@ -180,49 +223,51 @@ fun SharyBottomArea(
             }
         }
 
-        // Центральный круг 70.dp (масштаб и цвет читаются только в фазе отрисовки без рекомпозиций)
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .size(addButtonSize)
-                .graphicsLayer {
-                    val s = centerScaleState.value
-                    scaleX = s
-                    scaleY = s
-                }
-                .semantics {
-                    contentDescription = centerActionLabel
-                    role = Role.Button
-                }
-                .clip(CircleShape)
-                .drawBehind {
-                    drawRect(color = centerContainerColorState.value)
-                }
-                .clickable(
-                    interactionSource = centerInteraction,
-                    indication = null,
-                    onClick = {
-                        if (isRoomTab) {
-                            onPlayPauseClick()
-                        } else {
-                            onAddSongsClick()
-                        }
+        // Центральный круг 70.dp (отображается только когда впадина и кнопка активны)
+        if (showCenterButtonAndNotch) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .size(addButtonSize)
+                    .graphicsLayer {
+                        val s = centerScaleState.value
+                        scaleX = s
+                        scaleY = s
                     }
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Crossfade(
-                targetState = isRoomTab,
-                animationSpec = tween(durationMillis = 150),
-                label = "centerIconMode"
-            ) { roomMode ->
-                if (roomMode) {
-                    SharyPlayPauseIcon(
-                        isPlaying = isPlaying,
-                        tint = surfaces.addCircleIcon
-                    )
-                } else {
-                    SharyPlusIcon(tint = surfaces.addCircleIcon)
+                    .semantics {
+                        contentDescription = centerActionLabel
+                        role = Role.Button
+                    }
+                    .clip(CircleShape)
+                    .drawBehind {
+                        drawRect(color = centerContainerColorState.value)
+                    }
+                    .clickable(
+                        interactionSource = centerInteraction,
+                        indication = null,
+                        onClick = {
+                            if (isRoomTab) {
+                                onPlayPauseClick()
+                            } else {
+                                onAddSongsClick()
+                            }
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Crossfade(
+                    targetState = isRoomTab,
+                    animationSpec = tween(durationMillis = 150),
+                    label = "centerIconMode"
+                ) { roomMode ->
+                    if (roomMode) {
+                        SharyPlayPauseIcon(
+                            isPlaying = isPlaying,
+                            tint = surfaces.addCircleIcon
+                        )
+                    } else {
+                        SharyPlusIcon(tint = surfaces.addCircleIcon)
+                    }
                 }
             }
         }

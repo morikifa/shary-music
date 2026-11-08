@@ -3,6 +3,10 @@ package com.example.sharedmusic.design.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -16,6 +20,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.unit.dp
 import com.example.sharedmusic.design.navigation.SharyTab
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.R
@@ -929,3 +935,457 @@ fun SharyRepeatIcon(
         drawPath(path = bottomArrow, color = tint, style = stroke)
     }
 }
+
+// Анимация загрузки при создании/подключении к комнате:
+// логотип SHARY посередине, где все 21 полоски плавно меняют цвет снизу вверх,
+// после чего снова заполняются снизу вверх уже противоположным цветом (0 рекомпозиций!)
+@Composable
+fun SharyAnimatedLoadingLogo(
+    lightColor: Color,
+    darkColor: Color,
+    modifier: Modifier = Modifier.size(96.dp)
+) {
+    val cycleProgress = remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(Unit) {
+        var lastNanos = 0L
+        while (true) {
+            withFrameNanos { frameNanos ->
+                if (lastNanos != 0L) {
+                    val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    // Полный двойной цикл (проход 1 снизу вверх + проход 2 снизу вверх другим цветом) ~ 2.0 сек
+                    cycleProgress.floatValue = (cycleProgress.floatValue + dt * 1.0f) % 2f
+                }
+                lastNanos = frameNanos
+            }
+        }
+    }
+
+    Canvas(modifier = modifier) {
+        val cp = cycleProgress.floatValue
+        val isSecondPass = cp >= 1f
+        val localT = if (isSecondPass) (cp - 1f) else cp
+
+        val baseColor = if (isSecondPass) lightColor else darkColor
+        val risingColor = if (isSecondPass) darkColor else lightColor
+
+        val s = size.minDimension
+        val ox = (size.width - s) / 2f
+        val oy = (size.height - s) / 2f
+        val scale = (s * 0.88f) / 0.70f
+        val barWidth = 0.041f * scale
+        val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
+
+        // Граница волны поднимается строго снизу вверх (от y = 0.88 до y = 0.17 в координатах логотипа)
+        val scanNormY = 0.88f - localT * (0.88f - 0.17f)
+        val scanPixelY = oy + s * 0.5f + (scanNormY - 0.52465f) * scale
+
+        for (bar in SHARY_LOGO_BARS) {
+            val xc = ox + s * 0.5f + (bar.cx - 0.49635f) * scale
+            val yt = oy + s * 0.5f + (bar.yTop - 0.52465f) * scale
+            val yb = oy + s * 0.5f + (bar.yBottom - 0.52465f) * scale
+            val barHeight = (yb - yt).coerceAtLeast(barWidth)
+
+            // Базовый цвет полоски
+            drawRoundRect(
+                color = baseColor,
+                topLeft = Offset(xc - barWidth / 2f, yt),
+                size = Size(barWidth, barHeight),
+                cornerRadius = radius
+            )
+
+            // Заполнение полоски снизу вверх новым цветом по мере подъёма линии волны
+            if (scanPixelY < yb) {
+                clipRect(
+                    left = xc - barWidth,
+                    top = scanPixelY.coerceAtLeast(yt - 1f),
+                    right = xc + barWidth,
+                    bottom = yb + 1f
+                ) {
+                    drawRoundRect(
+                        color = risingColor,
+                        topLeft = Offset(xc - barWidth / 2f, yt),
+                        size = Size(barWidth, barHeight),
+                        cornerRadius = radius
+                    )
+                }
+            }
+        }
+    }
+}
+
+// Значок для кнопки «Войти в комнату»: человечек спереди, человечек сзади и плюсик сверху справа
+@Composable
+fun SharyJoinRoomPersonPlusIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(22.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val stroke = Stroke(
+            width = 1.8f * u,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+
+        // Человечек сзади (чуть левее/глубже)
+        val backHead = Path().apply {
+            addArc(
+                oval = Rect(2.6f * u, 6.2f * u, 7.6f * u, 11.2f * u),
+                startAngleDegrees = 105f,
+                sweepAngleDegrees = 235f
+            )
+        }
+        drawPath(path = backHead, color = tint.copy(alpha = 0.78f), style = stroke)
+
+        val backShoulders = Path().apply {
+            moveTo(1.6f * u, 19.0f * u)
+            cubicTo(2.0f * u, 15.6f * u, 3.6f * u, 14.2f * u, 5.8f * u, 14.0f * u)
+        }
+        drawPath(path = backShoulders, color = tint.copy(alpha = 0.78f), style = stroke)
+
+        // Основной человечек спереди
+        drawCircle(
+            color = tint,
+            radius = 3.1f * u,
+            center = Offset(11.0f * u, 9.0f * u),
+            style = stroke
+        )
+        val frontShoulders = Path().apply {
+            moveTo(5.4f * u, 19.6f * u)
+            cubicTo(5.9f * u, 15.4f * u, 8.1f * u, 14.1f * u, 11.0f * u, 14.1f * u)
+            cubicTo(13.9f * u, 14.1f * u, 16.1f * u, 15.4f * u, 16.6f * u, 19.6f * u)
+        }
+        drawPath(path = frontShoulders, color = tint, style = stroke)
+
+        // Значок "+" сверху справа
+        val plusStroke = 1.9f * u
+        drawLine(
+            color = tint,
+            start = Offset(19.2f * u, 3.6f * u),
+            end = Offset(19.2f * u, 9.2f * u),
+            strokeWidth = plusStroke,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = tint,
+            start = Offset(16.4f * u, 6.4f * u),
+            end = Offset(22.0f * u, 6.4f * u),
+            strokeWidth = plusStroke,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+// Значок выхода из комнаты слева сверху ([→) как на фото комнаты
+@Composable
+fun SharyExitRoomIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(SharyDimens.TopBarIconSize)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val stroke = Stroke(
+            width = 1.95f * u,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+
+        val doorBracket = Path().apply {
+            moveTo(13.6f * u, 7.2f * u)
+            lineTo(13.6f * u, 5.8f * u)
+            cubicTo(13.6f * u, 4.6f * u, 12.8f * u, 3.8f * u, 11.6f * u, 3.8f * u)
+            lineTo(6.2f * u, 3.8f * u)
+            cubicTo(5.0f * u, 3.8f * u, 4.2f * u, 4.6f * u, 4.2f * u, 5.8f * u)
+            lineTo(4.2f * u, 18.2f * u)
+            cubicTo(4.2f * u, 19.4f * u, 5.0f * u, 20.2f * u, 6.2f * u, 20.2f * u)
+            lineTo(11.6f * u, 20.2f * u)
+            cubicTo(12.8f * u, 20.2f * u, 13.6f * u, 19.4f * u, 13.6f * u, 18.2f * u)
+            lineTo(13.6f * u, 16.8f * u)
+        }
+        drawPath(path = doorBracket, color = tint, style = stroke)
+
+        drawLine(
+            color = tint,
+            start = Offset(9.2f * u, 12.0f * u),
+            end = Offset(20.0f * u, 12.0f * u),
+            strokeWidth = stroke.width,
+            cap = StrokeCap.Round
+        )
+        val arrowHead = Path().apply {
+            moveTo(16.6f * u, 8.6f * u)
+            lineTo(20.2f * u, 12.0f * u)
+            lineTo(16.6f * u, 15.4f * u)
+        }
+        drawPath(path = arrowHead, color = tint, style = stroke)
+    }
+}
+
+// Значок копирования кода комнаты слева от #CODE (два скруглённых квадрата со значком внутри как на фото)
+@Composable
+fun SharyCopyRoomCodeIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(22.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val stroke = Stroke(
+            width = 1.8f * u,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+
+        val backCard = Path().apply {
+            moveTo(8.5f * u, 6.6f * u)
+            lineTo(8.5f * u, 5.4f * u)
+            cubicTo(8.5f * u, 4.2f * u, 9.3f * u, 3.4f * u, 10.5f * u, 3.4f * u)
+            lineTo(18.2f * u, 3.4f * u)
+            cubicTo(19.4f * u, 3.4f * u, 20.2f * u, 4.2f * u, 20.2f * u, 5.4f * u)
+            lineTo(20.2f * u, 13.2f * u)
+            cubicTo(20.2f * u, 14.4f * u, 19.4f * u, 15.2f * u, 18.2f * u, 15.2f * u)
+            lineTo(17.0f * u, 15.2f * u)
+        }
+        drawPath(path = backCard, color = tint, style = stroke)
+
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(3.8f * u, 7.6f * u),
+            size = Size(12.6f * u, 12.6f * u),
+            cornerRadius = CornerRadius(2.8f * u, 2.8f * u),
+            style = stroke
+        )
+
+        val clockHands = Path().apply {
+            moveTo(10.1f * u, 11.2f * u)
+            lineTo(10.1f * u, 14.2f * u)
+            lineTo(12.3f * u, 15.4f * u)
+        }
+        drawPath(path = clockHands, color = tint, style = stroke)
+    }
+}
+
+// Значок «Поделиться кодом комнаты» справа от #CODE
+@Composable
+fun SharyShareNodesIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(21.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val strokeWidth = 1.85f * u
+        val nodeStroke = Stroke(width = strokeWidth)
+
+        val cLeft = Offset(6.2f * u, 12.0f * u)
+        val cTopRight = Offset(17.6f * u, 5.8f * u)
+        val cBottomRight = Offset(17.6f * u, 18.2f * u)
+        val r = 2.6f * u
+
+        drawLine(
+            color = tint,
+            start = Offset(8.5f * u, 10.7f * u),
+            end = Offset(15.3f * u, 7.1f * u),
+            strokeWidth = strokeWidth,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = tint,
+            start = Offset(8.5f * u, 13.3f * u),
+            end = Offset(15.3f * u, 16.9f * u),
+            strokeWidth = strokeWidth,
+            cap = StrokeCap.Round
+        )
+
+        drawCircle(color = tint, radius = r, center = cLeft, style = nodeStroke)
+        drawCircle(color = tint, radius = r, center = cTopRight, style = nodeStroke)
+        drawCircle(color = tint, radius = r, center = cBottomRight, style = nodeStroke)
+    }
+}
+
+// Белый значок чата для правого верхнего уголка (64.dp) в комнате
+@Composable
+fun SharyChatBubbleIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(21.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val stroke = Stroke(
+            width = 1.95f * u,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+
+        val bubble = Path().apply {
+            moveTo(5.6f * u, 4.6f * u)
+            lineTo(18.4f * u, 4.6f * u)
+            cubicTo(20.0f * u, 4.6f * u, 21.0f * u, 5.6f * u, 21.0f * u, 7.2f * u)
+            lineTo(21.0f * u, 14.4f * u)
+            cubicTo(21.0f * u, 16.0f * u, 20.0f * u, 17.0f * u, 18.4f * u, 17.0f * u)
+            lineTo(10.6f * u, 17.0f * u)
+            lineTo(6.2f * u, 20.4f * u)
+            lineTo(6.8f * u, 17.0f * u)
+            lineTo(5.6f * u, 17.0f * u)
+            cubicTo(4.0f * u, 17.0f * u, 3.0f * u, 16.0f * u, 3.0f * u, 14.4f * u)
+            lineTo(3.0f * u, 7.2f * u)
+            cubicTo(3.0f * u, 5.6f * u, 4.0f * u, 4.6f * u, 5.6f * u, 4.6f * u)
+            close()
+        }
+        drawPath(path = bubble, color = tint, style = stroke)
+
+        drawLine(tint, Offset(7.8f * u, 9.4f * u), Offset(16.2f * u, 9.4f * u), 1.75f * u, StrokeCap.Round)
+        drawLine(tint, Offset(7.8f * u, 12.8f * u), Offset(13.4f * u, 12.8f * u), 1.75f * u, StrokeCap.Round)
+    }
+}
+
+// Значок скачивания песни комнаты в свою библиотеку (справа от 0:15 | 0:55)
+@Composable
+fun SharyDownloadTrackIcon(
+    isAlreadySaved: Boolean,
+    tint: Color,
+    modifier: Modifier = Modifier.size(18.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val sw = 2.0f * u
+        val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+        if (isAlreadySaved) {
+            val check = Path().apply {
+                moveTo(5.0f * u, 12.6f * u)
+                lineTo(10.0f * u, 17.6f * u)
+                lineTo(19.2f * u, 7.4f * u)
+            }
+            drawPath(path = check, color = tint, style = stroke)
+        } else {
+            drawLine(
+                color = tint,
+                start = Offset(12.0f * u, 4.0f * u),
+                end = Offset(12.0f * u, 15.8f * u),
+                strokeWidth = sw,
+                cap = StrokeCap.Round
+            )
+            val arrow = Path().apply {
+                moveTo(7.6f * u, 11.8f * u)
+                lineTo(12.0f * u, 16.4f * u)
+                lineTo(16.4f * u, 11.8f * u)
+            }
+            drawPath(path = arrow, color = tint, style = stroke)
+
+            drawLine(
+                color = tint,
+                start = Offset(5.4f * u, 19.8f * u),
+                end = Offset(18.6f * u, 19.8f * u),
+                strokeWidth = sw,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
+
+// Значок отправки сообщения в чате комнаты
+@Composable
+fun SharySendMessageIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(20.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val plane = Path().apply {
+            moveTo(3.4f * u, 11.4f * u)
+            lineTo(20.4f * u, 4.2f * u)
+            lineTo(13.8f * u, 20.6f * u)
+            lineTo(10.8f * u, 13.6f * u)
+            close()
+        }
+        drawPath(
+            path = plane,
+            color = tint,
+            style = Stroke(
+                width = 1.85f * u,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round
+            )
+        )
+        drawLine(
+            color = tint,
+            start = Offset(10.8f * u, 13.6f * u),
+            end = Offset(20.0f * u, 4.6f * u),
+            strokeWidth = 1.6f * u,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+// Стандартная серая аватарка-заглушка приложения (запасной вариант, если пользователь не загрузил своё фото)
+@Composable
+fun SharyDefaultGrayAvatarIcon(
+    backgroundTint: Color,
+    silhouetteTint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val r = size.minDimension / 2f
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        drawCircle(color = backgroundTint, radius = r, center = Offset(cx, cy))
+
+        drawCircle(
+            color = silhouetteTint,
+            radius = r * 0.30f,
+            center = Offset(cx, cy - r * 0.16f),
+            style = Fill
+        )
+
+        clipRect(0f, 0f, size.width, size.height) {
+            val body = Path().apply {
+                moveTo(cx - r * 0.62f, cy + r * 0.88f)
+                cubicTo(
+                    cx - r * 0.56f, cy + r * 0.32f,
+                    cx - r * 0.28f, cy + r * 0.22f,
+                    cx, cy + r * 0.22f
+                )
+                cubicTo(
+                    cx + r * 0.28f, cy + r * 0.22f,
+                    cx + r * 0.56f, cy + r * 0.32f,
+                    cx + r * 0.62f, cy + r * 0.88f
+                )
+                close()
+            }
+            drawPath(path = body, color = silhouetteTint, style = Fill)
+        }
+    }
+}
+
+// Двухцветный значок ноты в центре виниловой пластинки комнаты (когда у трека нет обложки)
+@Composable
+fun SharyVinylCenterNoteIcon(
+    lightTint: Color,
+    darkTint: Color,
+    modifier: Modifier = Modifier.size(30.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        // Тёмная тень ноты справа + светлая Milk-нота слева (как на референсе)
+        drawCircle(
+            color = darkTint,
+            radius = 3.8f * u,
+            center = Offset(10.8f * u, 16.4f * u)
+        )
+        drawCircle(
+            color = lightTint,
+            radius = 3.6f * u,
+            center = Offset(9.0f * u, 16.6f * u)
+        )
+        val stem = Path().apply {
+            moveTo(12.2f * u, 16.4f * u)
+            lineTo(12.2f * u, 5.2f * u)
+            lineTo(18.0f * u, 5.2f * u)
+            lineTo(18.0f * u, 8.2f * u)
+            lineTo(14.4f * u, 8.2f * u)
+            lineTo(14.4f * u, 16.4f * u)
+            close()
+        }
+        drawPath(path = stem, color = lightTint, style = Fill)
+    }
+}
+

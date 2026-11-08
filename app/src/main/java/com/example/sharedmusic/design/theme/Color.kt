@@ -5,16 +5,15 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 
-// Базовая тройка фирменных цветов SHARY
-val SharyCherry = Color(0xFF411018)
+// Фирменная монохромная палитра SHARY: чисто Milk (#FFFDF4) и Black (#222323) без вишнёвого оттенка
 val SharyMilk = Color(0xFFFFFDF4)
 val SharyBlack = Color(0xFF222323)
 
 enum class SharyColorPreset {
-    CHERRY_MILK_BLACK
+    MILK_BLACK
 }
 
-// Набор цветов полупрозрачных матовых областей, винилового плеера и объёмной векторной анимации
+// Набор цветов полупрозрачных матовых областей, винилового плеера, комнаты и объёмной векторной анимации
 @Immutable
 data class SharySurfacePalette(
     val backgroundBase: Color,
@@ -44,13 +43,13 @@ data class SharySurfacePalette(
     val textPrimary: Color,
     val textSecondary: Color,
     val heartActive: Color,
-    // Цвета винилового проигрывателя внутри 1-го окна
+    // Цвета винилового проигрывателя и комнаты
     val playerAccent: Color,
     val playerCenterGlow: Color,
     val playerTrackInactive: Color,
     val vinylDiscSurface: Color,
     val vinylGrooveStroke: Color,
-    // Цвета объёмной векторной анимации
+    // Цвета объёмной векторной анимации (строго на базе Milk и Black)
     val vibeDeepNebula: Color,
     val vibeDeepAura: Color,
     val vibeRayGlow: Color,
@@ -58,88 +57,88 @@ data class SharySurfacePalette(
     val vibeBrightCrest: Color
 )
 
-// Палитра тёмной темы
-val DarkCherrySurfacePalette = SharySurfacePalette(
+// Палитра тёмной темы (Milk #FFFDF4 + Black #222323)
+val DarkMilkBlackSurfacePalette = SharySurfacePalette(
     backgroundBase = SharyBlack,
-    barFill = lerp(SharyBlack, SharyMilk, 0.20f).copy(alpha = 0.44f),
-    barBorder = SharyMilk.copy(alpha = 0.08f),
-    middleFill = lerp(SharyBlack, SharyMilk, 0.24f).copy(alpha = 0.48f),
-    middleBorder = SharyMilk.copy(alpha = 0.09f),
-    milkShimmerSpot = SharyMilk.copy(alpha = 0.042f),
-    navIconInactive = SharyMilk.copy(alpha = 0.62f),
+    barFill = lerp(SharyBlack, SharyMilk, 0.16f).copy(alpha = 0.54f),
+    barBorder = SharyMilk.copy(alpha = 0.13f),
+    middleFill = lerp(SharyBlack, SharyMilk, 0.20f).copy(alpha = 0.56f),
+    middleBorder = SharyMilk.copy(alpha = 0.14f),
+    milkShimmerSpot = SharyMilk.copy(alpha = 0.055f),
+    navIconInactive = SharyMilk.copy(alpha = 0.56f),
     navIconSelected = SharyMilk,
-    navSelectionCircleSelected = SharyCherry.copy(alpha = 0.68f),
-    navSelectionCirclePressed = SharyCherry.copy(alpha = 0.48f),
+    navSelectionCircleSelected = SharyMilk.copy(alpha = 0.18f),
+    navSelectionCirclePressed = SharyMilk.copy(alpha = 0.11f),
     transportPrimaryIcon = SharyMilk,
-    transportSecondaryIcon = SharyMilk.copy(alpha = 0.52f),
-    addCircleContainer = SharyCherry,
-    addCircleContainerPressed = SharyCherry.copy(alpha = 0.82f),
+    transportSecondaryIcon = SharyMilk.copy(alpha = 0.50f),
+    addCircleContainer = lerp(SharyBlack, SharyMilk, 0.34f),
+    addCircleContainerPressed = lerp(SharyBlack, SharyMilk, 0.46f),
     addCircleIcon = SharyMilk,
-    logoPrimaryBar = lerp(SharyCherry, SharyMilk, 0.48f),
+    logoPrimaryBar = lerp(SharyBlack, SharyMilk, 0.54f),
     logoSecondaryBar = SharyMilk,
-    placeholderCoverFill = SharyBlack.copy(alpha = 0.52f),
-    placeholderLogoPrimary = SharyMilk.copy(alpha = 0.34f),
-    placeholderLogoSecondary = SharyMilk.copy(alpha = 0.56f),
-    songRowFill = SharyBlack.copy(alpha = 0.34f),
-    songRowActiveFill = SharyCherry.copy(alpha = 0.54f),
-    songRowBorder = SharyMilk.copy(alpha = 0.07f),
-    recentChipFill = SharyBlack.copy(alpha = 0.40f),
+    placeholderCoverFill = lerp(SharyBlack, SharyMilk, 0.08f).copy(alpha = 0.72f),
+    placeholderLogoPrimary = SharyMilk.copy(alpha = 0.38f),
+    placeholderLogoSecondary = SharyMilk.copy(alpha = 0.68f),
+    songRowFill = SharyBlack.copy(alpha = 0.42f),
+    songRowActiveFill = SharyMilk.copy(alpha = 0.16f),
+    songRowBorder = SharyMilk.copy(alpha = 0.10f),
+    recentChipFill = SharyBlack.copy(alpha = 0.46f),
     textPrimary = SharyMilk,
-    textSecondary = SharyMilk.copy(alpha = 0.58f),
-    heartActive = lerp(SharyCherry, SharyMilk, 0.36f),
-    playerAccent = lerp(SharyCherry, SharyMilk, 0.34f),
-    playerCenterGlow = lerp(SharyCherry, SharyMilk, 0.20f),
-    playerTrackInactive = SharyMilk.copy(alpha = 0.18f),
-    vinylDiscSurface = Color(0xFF0E0F10),
-    vinylGrooveStroke = SharyMilk.copy(alpha = 0.30f),
-    vibeDeepNebula = SharyCherry,
-    vibeDeepAura = lerp(SharyCherry, SharyMilk, 0.14f),
-    vibeRayGlow = lerp(SharyCherry, SharyMilk, 0.46f),
-    vibeMidSilk = lerp(SharyCherry, SharyMilk, 0.40f),
-    vibeBrightCrest = lerp(SharyCherry, SharyMilk, 0.80f)
+    textSecondary = SharyMilk.copy(alpha = 0.60f),
+    heartActive = SharyMilk,
+    playerAccent = lerp(SharyBlack, SharyMilk, 0.38f),
+    playerCenterGlow = SharyMilk.copy(alpha = 0.22f),
+    playerTrackInactive = SharyMilk.copy(alpha = 0.20f),
+    vinylDiscSurface = lerp(SharyBlack, Color.Black, 0.48f),
+    vinylGrooveStroke = SharyMilk.copy(alpha = 0.34f),
+    vibeDeepNebula = lerp(SharyBlack, SharyMilk, 0.14f),
+    vibeDeepAura = lerp(SharyBlack, SharyMilk, 0.22f),
+    vibeRayGlow = lerp(SharyBlack, SharyMilk, 0.44f),
+    vibeMidSilk = lerp(SharyBlack, SharyMilk, 0.52f),
+    vibeBrightCrest = SharyMilk
 )
 
-// Палитра светлой темы
-val LightCherrySurfacePalette = SharySurfacePalette(
+// Палитра светлой темы (Milk #FFFDF4 + Black #222323)
+val LightMilkBlackSurfacePalette = SharySurfacePalette(
     backgroundBase = SharyMilk,
     barFill = SharyBlack.copy(alpha = 0.08f),
-    barBorder = SharyBlack.copy(alpha = 0.08f),
+    barBorder = SharyBlack.copy(alpha = 0.12f),
     middleFill = SharyBlack.copy(alpha = 0.06f),
-    middleBorder = SharyBlack.copy(alpha = 0.08f),
-    milkShimmerSpot = SharyMilk.copy(alpha = 0.18f),
-    navIconInactive = SharyBlack.copy(alpha = 0.58f),
-    navIconSelected = SharyCherry,
-    navSelectionCircleSelected = SharyCherry.copy(alpha = 0.22f),
-    navSelectionCirclePressed = SharyCherry.copy(alpha = 0.14f),
+    middleBorder = SharyBlack.copy(alpha = 0.11f),
+    milkShimmerSpot = SharyMilk.copy(alpha = 0.22f),
+    navIconInactive = SharyBlack.copy(alpha = 0.54f),
+    navIconSelected = SharyBlack,
+    navSelectionCircleSelected = SharyBlack.copy(alpha = 0.14f),
+    navSelectionCirclePressed = SharyBlack.copy(alpha = 0.09f),
     transportPrimaryIcon = SharyBlack,
-    transportSecondaryIcon = SharyBlack.copy(alpha = 0.52f),
-    addCircleContainer = SharyCherry,
-    addCircleContainerPressed = SharyCherry.copy(alpha = 0.82f),
+    transportSecondaryIcon = SharyBlack.copy(alpha = 0.48f),
+    addCircleContainer = SharyBlack,
+    addCircleContainerPressed = lerp(SharyBlack, SharyMilk, 0.18f),
     addCircleIcon = SharyMilk,
-    logoPrimaryBar = SharyCherry,
+    logoPrimaryBar = lerp(SharyBlack, SharyMilk, 0.36f),
     logoSecondaryBar = SharyBlack,
     placeholderCoverFill = SharyBlack.copy(alpha = 0.09f),
-    placeholderLogoPrimary = SharyBlack.copy(alpha = 0.32f),
-    placeholderLogoSecondary = SharyBlack.copy(alpha = 0.52f),
+    placeholderLogoPrimary = SharyBlack.copy(alpha = 0.34f),
+    placeholderLogoSecondary = SharyBlack.copy(alpha = 0.62f),
     songRowFill = SharyBlack.copy(alpha = 0.05f),
-    songRowActiveFill = SharyCherry.copy(alpha = 0.16f),
-    songRowBorder = SharyBlack.copy(alpha = 0.07f),
-    recentChipFill = SharyBlack.copy(alpha = 0.07f),
+    songRowActiveFill = SharyBlack.copy(alpha = 0.13f),
+    songRowBorder = SharyBlack.copy(alpha = 0.09f),
+    recentChipFill = SharyBlack.copy(alpha = 0.08f),
     textPrimary = SharyBlack,
-    textSecondary = SharyBlack.copy(alpha = 0.56f),
-    heartActive = SharyCherry,
-    playerAccent = SharyCherry,
-    playerCenterGlow = lerp(SharyCherry, SharyMilk, 0.24f),
-    playerTrackInactive = SharyBlack.copy(alpha = 0.16f),
-    vinylDiscSurface = Color(0xFF141516),
-    vinylGrooveStroke = SharyMilk.copy(alpha = 0.32f),
-    vibeDeepNebula = lerp(SharyMilk, SharyCherry, 0.28f),
-    vibeDeepAura = lerp(SharyMilk, SharyCherry, 0.38f),
-    vibeRayGlow = lerp(SharyMilk, SharyCherry, 0.50f),
-    vibeMidSilk = lerp(SharyMilk, SharyCherry, 0.58f),
-    vibeBrightCrest = SharyCherry
+    textSecondary = SharyBlack.copy(alpha = 0.58f),
+    heartActive = SharyBlack,
+    playerAccent = SharyBlack,
+    playerCenterGlow = SharyBlack.copy(alpha = 0.20f),
+    playerTrackInactive = SharyBlack.copy(alpha = 0.18f),
+    vinylDiscSurface = SharyBlack,
+    vinylGrooveStroke = SharyMilk.copy(alpha = 0.36f),
+    vibeDeepNebula = lerp(SharyMilk, SharyBlack, 0.14f),
+    vibeDeepAura = lerp(SharyMilk, SharyBlack, 0.22f),
+    vibeRayGlow = lerp(SharyMilk, SharyBlack, 0.36f),
+    vibeMidSilk = lerp(SharyMilk, SharyBlack, 0.46f),
+    vibeBrightCrest = SharyBlack
 )
 
 val LocalSharySurfacePalette = staticCompositionLocalOf {
-    DarkCherrySurfacePalette
+    DarkMilkBlackSurfacePalette
 }

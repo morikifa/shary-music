@@ -10,16 +10,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
@@ -34,10 +39,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.sharedmusic.R
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyThemeTokens
@@ -46,14 +53,19 @@ import kotlin.math.atan2
 import kotlin.math.min
 import kotlin.math.sqrt
 
-// Область 2 (из 4): Верхняя полупрозрачная серая панель с плавным протяжённым овальным вырезом
-// сверху посередине (как в нижней панели, но не глубоким и растянутым по ширине), логотипом слева и лупой справа
+// Область 2 (из 4): Верхняя полупрозрачная панель с плавным овальным вырезом посередине.
+// В обычном режиме: логотип SHARY слева и поиск справа.
+// В активной Комнате: значок выхода [→ слева, а справа копирование + #КОД + поделиться (как на фото).
 @Composable
 fun SharyTopArea(
     modifier: Modifier = Modifier,
     isSearchActive: Boolean = false,
+    activeRoomCode: String? = null,
     onLogoClick: () -> Unit = {},
     onSearchClick: () -> Unit = {},
+    onExitRoomClick: () -> Unit = {},
+    onCopyRoomCodeClick: () -> Unit = {},
+    onShareRoomCodeClick: () -> Unit = {},
     outerMargin: PaddingValues = PaddingValues(
         start = SharyDimens.ScreenOuterMargin,
         top = SharyDimens.ScreenOuterMargin,
@@ -78,45 +90,163 @@ fun SharyTopArea(
         shape = topShape,
         fillColor = surfaces.barFill,
         borderColor = surfaces.barBorder,
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
         modifier = modifier
             .padding(outerMargin)
             .fillMaxWidth()
             .height(SharyDimens.TopAreaHeight)
     ) {
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        if (activeRoomCode != null) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TopBarActionButton(
+                    label = stringResource(R.string.action_leave_room),
+                    isSelected = false,
+                    onClick = onExitRoomClick
+                ) {
+                    SharyExitRoomIcon(
+                        tint = surfaces.navIconSelected,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center,
+                    content = centerContent
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 4.dp)
+                ) {
+                    TopBarCompactIconButton(
+                        label = stringResource(R.string.action_copy_room_code),
+                        onClick = onCopyRoomCodeClick
+                    ) {
+                        SharyCopyRoomCodeIcon(
+                            tint = surfaces.navIconSelected,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(4.dp))
+
+                    Text(
+                        text = "#$activeRoomCode",
+                        color = surfaces.textPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(onClick = onCopyRoomCodeClick)
+                            .padding(horizontal = 3.dp, vertical = 4.dp)
+                    )
+
+                    Spacer(modifier = Modifier.width(2.dp))
+
+                    TopBarCompactIconButton(
+                        label = stringResource(R.string.action_share_room_code),
+                        onClick = onShareRoomCodeClick
+                    ) {
+                        SharyShareNodesIcon(
+                            tint = surfaces.navIconSelected,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TopBarActionButton(
+                    label = stringResource(R.string.action_app_logo),
+                    isSelected = false,
+                    onClick = onLogoClick
+                ) {
+                    SharyLogoMark(
+                        primaryColor = surfaces.logoPrimaryBar,
+                        secondaryColor = surfaces.logoSecondaryBar,
+                        modifier = Modifier.size(SharyDimens.TopBarIconSize)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center,
+                    content = centerContent
+                )
+
+                TopBarActionButton(
+                    label = stringResource(R.string.action_search),
+                    isSelected = isSearchActive,
+                    onClick = onSearchClick
+                ) {
+                    SharySearchIcon(
+                        tint = surfaces.navIconSelected,
+                        modifier = Modifier.size(SharyDimens.TopBarIconSize)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopBarCompactIconButton(
+    label: String,
+    onClick: () -> Unit,
+    iconContent: @Composable () -> Unit
+) {
+    val surfaces = SharyThemeTokens.surfaces
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scaleState = rememberSharyInteractiveScaleState(
+        isSelected = false,
+        isPressed = isPressed
+    )
+    val circleColorState = animateColorAsState(
+        targetValue = if (isPressed) surfaces.navSelectionCirclePressed else Color.Transparent,
+        animationSpec = tween(durationMillis = 100),
+        label = "topBarCompactPress"
+    )
+
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .semantics {
+                contentDescription = label
+                role = Role.Button
+            }
+            .drawBehind {
+                drawCircle(
+                    color = circleColorState.value,
+                    radius = size.minDimension / 2f
+                )
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier.graphicsLayer {
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
+            },
+            contentAlignment = Alignment.Center
         ) {
-            TopBarActionButton(
-                label = stringResource(R.string.action_app_logo),
-                isSelected = false,
-                onClick = onLogoClick
-            ) {
-                SharyLogoMark(
-                    primaryColor = surfaces.logoPrimaryBar,
-                    secondaryColor = surfaces.logoSecondaryBar,
-                    modifier = Modifier.size(SharyDimens.TopBarIconSize)
-                )
-            }
-
-            Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.Center,
-                content = centerContent
-            )
-
-            TopBarActionButton(
-                label = stringResource(R.string.action_search),
-                isSelected = isSearchActive,
-                onClick = onSearchClick
-            ) {
-                SharySearchIcon(
-                    tint = surfaces.navIconSelected,
-                    modifier = Modifier.size(SharyDimens.TopBarIconSize)
-                )
-            }
+            iconContent()
         }
     }
 }
@@ -179,8 +309,6 @@ private fun TopBarActionButton(
     }
 }
 
-// Плавная овальная выемка сверху посередине: построена по той же гладкой дуговой формуле,
-// что и вырез нижней панели (BottomDockNotchShape), но мельче по глубине и растянута по горизонтали в овал
 class TopCameraOvalNotchShape(
     private val cornerRadius: Dp,
     private val baseCutoutRadius: Dp,
@@ -243,7 +371,6 @@ class TopCameraOvalNotchShape(
             moveTo(corner, 0f)
             lineTo(leftShoulderX, 0f)
 
-            // Левое плавное овальное плечо без единого излома
             arcTo(
                 rect = Rect(
                     left = leftShoulderX - rsX,
@@ -256,7 +383,6 @@ class TopCameraOvalNotchShape(
                 forceMoveTo = false
             )
 
-            // Центральная протяжённая овальная дуга (без прямой плоской полки!)
             arcTo(
                 rect = Rect(
                     left = cx - rcX,
@@ -269,7 +395,6 @@ class TopCameraOvalNotchShape(
                 forceMoveTo = false
             )
 
-            // Правое плавное овальное плечо
             arcTo(
                 rect = Rect(
                     left = rightShoulderX - rsX,
