@@ -40,10 +40,10 @@ object SharyDimens {
     val BottomNotchHorizontalSpan: Dp = 96.dp
 
     // Иконки нижней панели навигации и круглая подложка выделения (строго 1:1)
-    val BottomNavIconSize: Dp = 24.dp
+    val BottomNavIconSize: Dp = 26.dp
     val BottomNavTouchTargetSize: Dp = 46.dp
     val BottomNavSelectionCircleSize: Dp = 44.dp
-    val BottomNavIconSpacing: Dp = 6.dp
+    val BottomNavIconSpacing: Dp = 20.dp
     val CenterCircleIconSize: Dp = 28.dp
 
     // Полоса из 4 значков механики музыки между средней и нижней серыми областями (в Комнате)
