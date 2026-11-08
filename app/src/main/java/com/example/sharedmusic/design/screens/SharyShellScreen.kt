@@ -72,7 +72,7 @@ fun SharyShellScreen(
     }
 
     val combinedReactionTrigger = internalReactionCount + externalReactionTrigger
-    val triggerVibeReaction = { internalReactionCount++ }
+    val triggerVibeReaction: () -> Unit = { internalReactionCount += 1 }
 
     // Плавное изменение нижней границы средней серой области:
     // в Комнате она поднимается над 4 значками музыки, а на остальных окнах опускается слегка за круг "+"

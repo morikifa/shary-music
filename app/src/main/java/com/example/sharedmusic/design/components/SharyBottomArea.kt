@@ -122,7 +122,7 @@ fun SharyBottomArea(
                 .fillMaxWidth()
                 .height(barHeight),
             shape = dockShape,
-            backgroundColor = surfaces.barFill,
+            fillColor = surfaces.barFill,
             borderColor = surfaces.barBorder
         ) {
             Row(
