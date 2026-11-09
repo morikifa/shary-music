@@ -885,11 +885,10 @@ fun AppNavigation() {
                             songs = userLibrarySongs,
                             currentSongId = currentSong?.id,
                             isPlaying = isPlaying,
-                            favoriteSongIds = favoriteSongIdSet,
                             onPickAvatarClick = { avatarPickerLauncher.launch("image/*") },
                             onClearAvatarClick = {
                                 localProfile = UserProfileStore.clearAvatar(appContext)
-                                globalBannerNotice = "Установлен статичный серый логотип SHARY"
+                                globalBannerNotice = "Аватарка удалена"
                             },
                             onSaveDisplayName = { name ->
                                 localProfile = UserProfileStore.saveDisplayName(appContext, name)
@@ -910,7 +909,6 @@ fun AppNavigation() {
                         SharySettingsContent(
                             settings = appSettings,
                             isWifiCurrentlyConnected = isWifiConnectedNow,
-                            isInActiveRoom = activeRoomCode != null,
                             sleepTimerRemainingSec = sleepTimerRemainingSec,
                             tempCacheSizeBytes = tempCacheSizeBytes,
                             onUpdateSettings = { next ->

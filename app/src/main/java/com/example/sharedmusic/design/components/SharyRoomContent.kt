@@ -136,14 +136,23 @@ private data class RoomBrowsePlate(
     val localSong: Song?
 )
 
-// Очищает системные сообщения RoomController партнёра от любых упоминаний вместимости/мест
+// Очищает системные сообщения RoomController партнёра от любых упоминаний вместимости/мест и фразы выхода
 private fun sanitizeRoomStatusMessage(raw: String): String {
     if (raw.isBlank()) return ""
-    return raw
+    val cleaned = raw
         .replace(Regex("\\s*\\(до\\s*\\d+\\s*чел\\.\\)"), "")
         .replace(Regex(",\\s*вместимость\\s*\\d+"), "")
         .replace(Regex("\\s*\\(\\d+/\\d+\\)"), "")
         .trim()
+    return if (
+        cleaned.equals("Вы вышли из комнаты.", ignoreCase = true) ||
+        cleaned.equals("Вы вышли из комнаты", ignoreCase = true) ||
+        cleaned.equals("Создайте комнату или войдите по коду.", ignoreCase = true)
+    ) {
+        ""
+    } else {
+        cleaned
+    }
 }
 
 // Верхняя полоса участников комнаты (между 1-й верхней и 2-й средней областями):
@@ -419,11 +428,12 @@ private fun SharyRoomLobbyView(
 
     var isCreateExpanded by rememberSaveable { mutableStateOf(false) }
     var createPassword by rememberSaveable { mutableStateOf("") }
+    var isCreatePasswordVisible by rememberSaveable { mutableStateOf(false) }
     var createAdminOnly by rememberSaveable { mutableStateOf(true) }
 
     var joinCode by rememberSaveable { mutableStateOf("") }
     var joinPassword by rememberSaveable { mutableStateOf("") }
-    var showPasswordsPlain by rememberSaveable { mutableStateOf(false) }
+    var isJoinPasswordVisible by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -470,7 +480,11 @@ private fun SharyRoomLobbyView(
                         value = createPassword,
                         onValueChange = { createPassword = it.take(32) },
                         placeholder = "Пароль комнаты",
-                        isPassword = !showPasswordsPlain,
+                        isPasswordField = true,
+                        isPasswordVisible = isCreatePasswordVisible,
+                        onTogglePasswordVisibility = {
+                            isCreatePasswordVisible = !isCreatePasswordVisible
+                        },
                         imeAction = ImeAction.Done,
                         onImeAction = { focusManager.clearFocus() }
                     )
@@ -596,7 +610,7 @@ private fun SharyRoomLobbyView(
                         .take(FirebaseConfig.ROOM_CODE_LENGTH)
                 },
                 placeholder = "6-значный код комнаты (например AB3K9P)",
-                isPassword = false,
+                isPasswordField = false,
                 capitalize = true,
                 imeAction = ImeAction.Next,
                 onImeAction = {}
@@ -606,7 +620,11 @@ private fun SharyRoomLobbyView(
                 value = joinPassword,
                 onValueChange = { joinPassword = it.take(32) },
                 placeholder = "Пароль комнаты (если установлен)",
-                isPassword = !showPasswordsPlain,
+                isPasswordField = true,
+                isPasswordVisible = isJoinPasswordVisible,
+                onTogglePasswordVisibility = {
+                    isJoinPasswordVisible = !isJoinPasswordVisible
+                },
                 imeAction = ImeAction.Go,
                 onImeAction = {
                     focusManager.clearFocus()
@@ -616,21 +634,8 @@ private fun SharyRoomLobbyView(
                 }
             )
 
-            Text(
-                text = if (showPasswordsPlain) "Скрыть символы пароля" else "Показать символы пароля",
-                color = surfaces.textSecondary,
-                fontSize = 11.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable { showPasswordsPlain = !showPasswordsPlain }
-                    .padding(horizontal = 8.dp, vertical = 2.dp)
-            )
-
             val cleanedStatus = sanitizeRoomStatusMessage(connectionManager.statusMessage)
-            if (
-                cleanedStatus.isNotBlank() &&
-                cleanedStatus != "Создайте комнату или войдите по коду."
-            ) {
+            if (cleanedStatus.isNotBlank()) {
                 Text(
                     text = cleanedStatus,
                     color = surfaces.textSecondary,
@@ -699,62 +704,86 @@ private fun MonochromeTextField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
-    isPassword: Boolean,
+    isPasswordField: Boolean,
+    isPasswordVisible: Boolean = false,
+    onTogglePasswordVisibility: () -> Unit = {},
     capitalize: Boolean = false,
     imeAction: ImeAction = ImeAction.Done,
     onImeAction: () -> Unit = {}
 ) {
     val surfaces = SharyThemeTokens.surfaces
     val shape = RoundedCornerShape(10.dp)
-    Box(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(44.dp)
             .clip(shape)
             .background(surfaces.fieldFill)
             .border(1.dp, surfaces.fieldBorder, shape)
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.CenterStart
+            .padding(start = 14.dp, end = if (isPasswordField) 6.dp else 14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        if (value.isEmpty()) {
-            Text(
-                text = placeholder,
-                color = surfaces.textSecondary,
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            if (value.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    color = surfaces.textSecondary,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                visualTransformation = if (isPasswordField && !isPasswordVisible) {
+                    PasswordVisualTransformation()
+                } else {
+                    VisualTransformation.None
+                },
+                textStyle = TextStyle(
+                    color = surfaces.textPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                cursorBrush = SolidColor(surfaces.textPrimary),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = if (capitalize) {
+                        KeyboardCapitalization.Characters
+                    } else {
+                        KeyboardCapitalization.None
+                    },
+                    imeAction = imeAction
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = { onImeAction() },
+                    onGo = { onImeAction() },
+                    onNext = { onImeAction() }
+                ),
+                modifier = Modifier.fillMaxWidth()
             )
         }
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            visualTransformation = if (isPassword) {
-                PasswordVisualTransformation()
-            } else {
-                VisualTransformation.None
-            },
-            textStyle = TextStyle(
-                color = surfaces.textPrimary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
-            ),
-            cursorBrush = SolidColor(surfaces.textPrimary),
-            keyboardOptions = KeyboardOptions(
-                capitalization = if (capitalize) {
-                    KeyboardCapitalization.Characters
-                } else {
-                    KeyboardCapitalization.None
-                },
-                imeAction = imeAction
-            ),
-            keyboardActions = KeyboardActions(
-                onDone = { onImeAction() },
-                onGo = { onImeAction() },
-                onNext = { onImeAction() }
-            ),
-            modifier = Modifier.fillMaxWidth()
-        )
+
+        if (isPasswordField) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onTogglePasswordVisibility),
+                contentAlignment = Alignment.Center
+            ) {
+                SharyPasswordEyeIcon(
+                    crossedOut = isPasswordVisible,
+                    tint = surfaces.textSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
     }
 }
 

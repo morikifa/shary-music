@@ -63,7 +63,6 @@ import kotlin.math.roundToInt
 fun SharySettingsContent(
     settings: AppSettingsState,
     isWifiCurrentlyConnected: Boolean,
-    isInActiveRoom: Boolean,
     sleepTimerRemainingSec: Int,
     tempCacheSizeBytes: Long,
     onUpdateSettings: (AppSettingsState) -> Unit,
@@ -272,25 +271,12 @@ fun SharySettingsContent(
         // 3. СКОРОСТЬ ВОСПРОИЗВЕДЕНИЯ И ТАЙМЕР СНА
         SettingsSectionCard(title = "Воспроизведение и таймер сна") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Скорость воспроизведения",
-                        color = surfaces.textPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    if (isInActiveRoom) {
-                        Text(
-                            text = "В комнате 1.0× для синхронизации",
-                            color = surfaces.textSecondary,
-                            fontSize = 11.sp
-                        )
-                    }
-                }
+                Text(
+                    text = "Скорость воспроизведения",
+                    color = surfaces.textPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
 
                 val speeds = remember { listOf(0.75f, 1.0f, 1.25f, 1.5f) }
                 Row(
