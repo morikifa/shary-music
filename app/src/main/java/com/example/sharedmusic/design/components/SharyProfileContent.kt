@@ -76,7 +76,6 @@ fun SharyProfileContent(
     songs: List<Song>,
     currentSongId: String?,
     isPlaying: Boolean,
-    favoriteSongIds: Set<String>,
     onPickAvatarClick: () -> Unit,
     onClearAvatarClick: () -> Unit,
     onSaveDisplayName: (String) -> Unit,
@@ -300,8 +299,7 @@ fun SharyProfileContent(
                     song = centeredSong,
                     metadata = centeredMeta,
                     songIndex = pagerState.currentPage + 1,
-                    totalSongs = songs.size,
-                    isFavorite = centeredSong.id in favoriteSongIds
+                    totalSongs = songs.size
                 )
             }
         }
@@ -386,8 +384,7 @@ private fun CenteredSongMetadataCard(
     song: Song,
     metadata: SongExtraMetadata?,
     songIndex: Int,
-    totalSongs: Int,
-    isFavorite: Boolean
+    totalSongs: Int
 ) {
     val surfaces = SharyThemeTokens.surfaces
     val shape = RoundedCornerShape(12.dp)
@@ -424,17 +421,8 @@ private fun CenteredSongMetadataCard(
             append(String.format(Locale.US, "%.1f кГц", khz))
         }
         if (isEmpty()) {
-            append(if (song.isRemote) "Сохранено из комнаты" else "Локальный файл")
+            append("—")
         }
-    }
-
-    val sourceLabel = buildString {
-        if (!metadata?.artist.isNullOrBlank()) {
-            append(metadata!!.artist)
-            append(" • ")
-        }
-        append(if (song.isRemote) "Из комнаты" else "Устройство")
-        if (isFavorite) append(" • ♥")
     }
 
     Column(
@@ -504,14 +492,6 @@ private fun CenteredSongMetadataCard(
                 modifier = Modifier.weight(1f)
             )
         }
-
-        Text(
-            text = sourceLabel,
-            color = surfaces.textSecondary,
-            fontSize = 11.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 

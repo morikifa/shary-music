@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -45,6 +46,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -430,6 +433,7 @@ fun SharyAdminSelfSettingsDialog(
     val surfaces = SharyThemeTokens.surfaces
     val room = extendedRoom.roomController
     var newPassword by remember { mutableStateOf("") }
+    var isNewPasswordVisible by remember { mutableStateOf(false) }
     var permissionMode by remember { mutableStateOf(room.permissionMode) }
     var confirmDeleteRoom by remember { mutableStateOf(false) }
 
@@ -479,32 +483,58 @@ fun SharyAdminSelfSettingsDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
+                Row(
                     modifier = Modifier
                         .weight(1f)
                         .height(40.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(surfaces.fieldFill)
                         .border(1.dp, surfaces.fieldBorder, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.CenterStart
+                        .padding(start = 10.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (newPassword.isEmpty()) {
-                        Text(
-                            text = "Новый пароль",
-                            color = surfaces.textSecondary,
-                            fontSize = 12.sp,
-                            maxLines = 1
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (newPassword.isEmpty()) {
+                            Text(
+                                text = "Новый пароль",
+                                color = surfaces.textSecondary,
+                                fontSize = 12.sp,
+                                maxLines = 1
+                            )
+                        }
+                        BasicTextField(
+                            value = newPassword,
+                            onValueChange = { newPassword = it.take(32) },
+                            singleLine = true,
+                            visualTransformation = if (isNewPasswordVisible) {
+                                VisualTransformation.None
+                            } else {
+                                PasswordVisualTransformation()
+                            },
+                            textStyle = TextStyle(color = surfaces.textPrimary, fontSize = 13.sp),
+                            cursorBrush = SolidColor(surfaces.textPrimary),
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    BasicTextField(
-                        value = newPassword,
-                        onValueChange = { newPassword = it.take(32) },
-                        singleLine = true,
-                        textStyle = TextStyle(color = surfaces.textPrimary, fontSize = 13.sp),
-                        cursorBrush = SolidColor(surfaces.textPrimary),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+
+                    Spacer(modifier = Modifier.width(4.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .clickable { isNewPasswordVisible = !isNewPasswordVisible },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        SharyPasswordEyeIcon(
+                            crossedOut = isNewPasswordVisible,
+                            tint = surfaces.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
 
                 MonochromeActionPill(

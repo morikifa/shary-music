@@ -31,12 +31,12 @@ object SharyDimens {
     // Внутренний отступ контента внутри средней панели
     val PanelInnerPadding: Dp = 12.dp
 
-    // Нижняя панель навигации и слегка опущенный центральный круг "+" / Play-Pause (70.dp) с сохранением впадины
+    // Нижняя панель навигации и слегка опущенный центральный круг "+" / Play-Pause (64.dp) с сохранением впадины
     val BottomAreaBarHeight: Dp = 68.dp
-    val AddButtonSize: Dp = 70.dp
+    val AddButtonSize: Dp = 64.dp
     val BottomNotchOuterRadius: Dp = 42.dp
     val BottomNotchShoulderRadius: Dp = 12.dp
-    val BottomNotchCenterOffsetY: Dp = (-8).dp
+    val BottomNotchCenterOffsetY: Dp = (-4).dp
     val BottomNotchHorizontalSpan: Dp = 102.dp
 
     // Иконки нижней панели навигации

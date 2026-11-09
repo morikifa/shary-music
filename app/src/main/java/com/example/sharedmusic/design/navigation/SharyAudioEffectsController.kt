@@ -15,17 +15,22 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.example.sharedmusic.logic.viewmodel.MusicViewModel
+import java.util.IdentityHashMap
 import kotlin.math.roundToInt
 
 // Мост реальных аудиоэффектов (аппаратный эквалайзер Android, усиление баса, громкость и скорость воспроизведения),
-// подключающийся к ExoPlayer внутри MusicViewModel без изменений файлов в logic/ и без использования @UnstableApi.
+// а также включение CBR/VBR-перемотки для MP3 без таблицы TOC в заголовке Xing/Info без изменений файлов в logic/.
 @Composable
 fun SharyAudioEffectsBridge(
     musicViewModel: MusicViewModel,
     settings: AppSettingsState,
     isInActiveRoom: Boolean
 ) {
-    val exoPlayer = remember(musicViewModel) { extractExoPlayerSafely(musicViewModel) }
+    val exoPlayer = remember(musicViewModel) {
+        extractExoPlayerSafely(musicViewModel)?.also { player ->
+            enableAccurateMp3SeekingSafely(player)
+        }
+    }
     var audioSessionId by remember { mutableIntStateOf(AudioManager.AUDIO_SESSION_ID_GENERATE) }
     val latestSettings by rememberUpdatedState(settings)
     val latestInRoom by rememberUpdatedState(isInActiveRoom)
@@ -181,6 +186,57 @@ private fun extractExoPlayerSafely(viewModel: MusicViewModel): ExoPlayer? {
         exoField.get(musicPlayerObj) as? ExoPlayer
     } catch (_: Exception) {
         null
+    }
+}
+
+// Включает в DefaultExtractorsFactory внутри ExoPlayer режим ConstantBitrateSeeking,
+// чтобы MP3/AAC-файлы без таблицы TOC в заголовке Xing/VBRI перематывались в любую точку, а не сбрасывались на 0:00.
+private fun enableAccurateMp3SeekingSafely(player: ExoPlayer) {
+    runCatching {
+        val visited = IdentityHashMap<Any, Boolean>()
+
+        fun walk(target: Any?, depth: Int) {
+            if (target == null || depth > 4) return
+            if (visited.put(target, true) != null) return
+
+            val clsName = target.javaClass.name
+            if (clsName == "androidx.media3.extractor.DefaultExtractorsFactory") {
+                val boolType = Boolean::class.javaPrimitiveType ?: Boolean::class.java
+                runCatching {
+                    target.javaClass
+                        .getMethod("setConstantBitrateSeekingEnabled", boolType)
+                        .invoke(target, true)
+                }
+                runCatching {
+                    target.javaClass
+                        .getMethod("setConstantBitrateSeekingAlwaysEnabled", boolType)
+                        .invoke(target, true)
+                }
+                return
+            }
+
+            if (
+                !clsName.startsWith("androidx.media3.")
+            ) {
+                return
+            }
+
+            var cls: Class<*>? = target.javaClass
+            while (cls != null && cls.name.startsWith("androidx.media3.")) {
+                for (field in cls.declaredFields) {
+                    if (java.lang.reflect.Modifier.isStatic(field.modifiers)) continue
+                    if (field.type.isPrimitive) continue
+                    runCatching {
+                        field.isAccessible = true
+                        val child = field.get(target)
+                        walk(child, depth + 1)
+                    }
+                }
+                cls = cls.superclass
+            }
+        }
+
+        walk(player, 0)
     }
 }
 

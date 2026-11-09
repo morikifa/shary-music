@@ -2,6 +2,8 @@ package com.example.sharedmusic.design.components
 
 import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -417,13 +419,49 @@ private fun PlayerTopRightCornerButton(
     modifier: Modifier = Modifier
 ) {
     val surfaces = SharyThemeTokens.surfaces
+    val density = LocalDensity.current
     val interaction = remember { MutableInteractionSource() }
     val isPressed by interaction.collectIsPressedAsState()
-    val scaleState = rememberSharyInteractiveScaleState(
-        isSelected = false,
-        isPressed = isPressed,
-        pressedScale = 1.14f
-    )
+
+    val bobCenterPx = with(density) { 2.0.dp.toPx() }
+    val bobAmplitudePx = with(density) { 2.2.dp.toPx() }
+    val dipOffsetPx = bobCenterPx + bobAmplitudePx
+    val arrowOffsetY = remember { Animatable(0f) }
+    var everPressed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isPressed) {
+        if (isPressed) {
+            everPressed = true
+            // В момент нажатия стрелка слегка и плавно опускается вниз
+            arrowOffsetY.animateTo(
+                targetValue = dipOffsetPx,
+                animationSpec = tween(durationMillis = 95, easing = FastOutSlowInEasing)
+            )
+            // При зажиме стрелка плавно двигается вверх-вниз (без рывка из точки dipOffsetPx)
+            var startNanos = 0L
+            val omega = (2.0 * PI * 2.15).toFloat()
+            while (true) {
+                val targetY = withFrameNanos { frameNanos ->
+                    if (startNanos == 0L) startNanos = frameNanos
+                    val elapsedSec = (frameNanos - startNanos) / 1_000_000_000f
+                    bobCenterPx + bobAmplitudePx * cos(omega * elapsedSec)
+                }
+                arrowOffsetY.snapTo(targetY)
+            }
+        } else if (everPressed) {
+            if (arrowOffsetY.value < dipOffsetPx * 0.60f) {
+                arrowOffsetY.animateTo(
+                    targetValue = dipOffsetPx * 0.85f,
+                    animationSpec = tween(durationMillis = 65, easing = FastOutSlowInEasing)
+                )
+            }
+            arrowOffsetY.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+
     val bgColorState = animateColorAsState(
         targetValue = if (isPressed) {
             surfaces.playerAccent.copy(alpha = 0.80f)
@@ -458,9 +496,7 @@ private fun PlayerTopRightCornerButton(
                 .padding(top = 10.dp, end = 10.dp)
                 .size(22.dp)
                 .graphicsLayer {
-                    val s = scaleState.value
-                    scaleX = s
-                    scaleY = s
+                    translationY = arrowOffsetY.value
                 },
             contentAlignment = Alignment.Center
         ) {

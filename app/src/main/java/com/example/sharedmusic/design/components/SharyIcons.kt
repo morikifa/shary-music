@@ -1498,3 +1498,53 @@ fun SharyVinylCenterNoteIcon(
     }
 }
 
+// Значок глаза / перечёркнутого глаза в правой области ввода пароля:
+// - crossedOut = false (глаз): пароль скрыт точками, нажатие показывает символы;
+// - crossedOut = true (перечёркнутый глаз): символы видны, нажатие скрывает пароль за точками.
+@Composable
+fun SharyPasswordEyeIcon(
+    crossedOut: Boolean,
+    tint: Color,
+    modifier: Modifier = Modifier.size(20.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val strokeWidth = 1.85f * u
+        val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+        val eyeContour = Path().apply {
+            moveTo(2.4f * u, 12.0f * u)
+            cubicTo(
+                6.2f * u, 5.8f * u,
+                17.8f * u, 5.8f * u,
+                21.6f * u, 12.0f * u
+            )
+            cubicTo(
+                17.8f * u, 18.2f * u,
+                6.2f * u, 18.2f * u,
+                2.4f * u, 12.0f * u
+            )
+            close()
+        }
+        drawPath(path = eyeContour, color = tint, style = stroke)
+
+        drawCircle(
+            color = tint,
+            radius = 3.0f * u,
+            center = Offset(12.0f * u, 12.0f * u),
+            style = stroke
+        )
+
+        if (crossedOut) {
+            drawLine(
+                color = tint,
+                start = Offset(4.0f * u, 4.0f * u),
+                end = Offset(20.0f * u, 20.0f * u),
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
+
+
