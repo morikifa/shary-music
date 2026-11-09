@@ -70,7 +70,7 @@ object SharyDimens {
 
     // Элементы винилового проигрывателя и уголка чата/сворачивания (одинаковый размер 64.dp)
     val PlayerCornerTriangleSize: Dp = 64.dp
-    val PlayerVinylMaxSize: Dp = 248.dp
+    val PlayerVinylMaxSize: Dp = 298.dp
     val PlayerPlayButtonSize: Dp = 58.dp
     val PlayerMiniPlateSize: Dp = 94.dp
     val PlayerMiniPlateCornerRadius: Dp = 12.dp
