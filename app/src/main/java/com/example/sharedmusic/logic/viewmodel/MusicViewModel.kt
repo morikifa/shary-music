@@ -36,10 +36,14 @@ class MusicViewModel(
     private val _durationMs = MutableStateFlow(0L)
     val durationMs = _durationMs.asStateFlow()
 
-    private var playbackPublisher:
+    // Имена оканчиваются на Ref НАМЕРЕННО: Kotlin генерирует сеттер как "set"+Имя, поэтому
+    // playbackPublisher / onTrackEnded давали в байткоде setPlaybackPublisher(...) и
+    // setOnTrackEnded(...), совпадавшие с публичными fun setPlaybackPublisher / setOnTrackEnded
+    // → Platform declaration clash. Видимость (private) на генерацию аксессоров не влияет.
+    private var playbackPublisherRef:
             ((Song, Long, Boolean) -> Unit)? = null
 
-    private var onTrackEnded: ((Song) -> Unit)? = null
+    private var onTrackEndedRef: ((Song) -> Unit)? = null
     private var endEventConsumed = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -58,7 +62,7 @@ class MusicViewModel(
                     if (!endEventConsumed && ended != null) {
                         endEventConsumed = true
                         publishCurrentPlayback(ended)
-                        onTrackEnded?.invoke(ended)
+                        onTrackEndedRef?.invoke(ended)
                     }
                 }
             } else {
@@ -79,11 +83,11 @@ class MusicViewModel(
     fun setPlaybackPublisher(
         publisher: ((Song, Long, Boolean) -> Unit)?
     ) {
-        playbackPublisher = publisher
+        playbackPublisherRef = publisher
     }
 
     fun setOnTrackEnded(listener: ((Song) -> Unit)?) {
-        onTrackEnded = listener
+        onTrackEndedRef = listener
     }
 
     fun addSong(uri: Uri) {
@@ -327,7 +331,7 @@ class MusicViewModel(
     ) {
         val current = song ?: return
 
-        playbackPublisher?.invoke(
+        playbackPublisherRef?.invoke(
             current,
             musicPlayer.currentPositionMs,
             musicPlayer.isPlaying
@@ -336,8 +340,8 @@ class MusicViewModel(
 
     override fun onCleared() {
         mainHandler.removeCallbacks(playbackUpdater)
-        playbackPublisher = null
-        onTrackEnded = null
+        playbackPublisherRef = null
+        onTrackEndedRef = null
 
         musicPlayer.release()
 
