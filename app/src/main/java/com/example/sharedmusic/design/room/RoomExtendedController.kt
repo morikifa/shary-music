@@ -56,10 +56,11 @@ class RoomExtendedController(
     var toastNotice by mutableStateOf<String?>(null)
 
     // Личное состояние прослушивания: включена ли синхронизация с действиями главного админа.
-    // Свойство приватное: у `var isXxx` сеттер компилируется в JVM-метод setXxx(Z)V и конфликтовал
-    // с публичной fun setSyncListeningEnabled(...) (Platform declaration clash). Читается только
-    // внутри класса, снаружи меняется через setSyncListeningEnabled / toggleSyncListening.
-    private var isSyncListeningEnabled by mutableStateOf(true)
+    // Имя свойства НЕ начинается с `is`: для `var isXxx` Kotlin генерирует JVM-сеттер setXxx(Z)V
+    // независимо от видимости (private тоже), а он совпадал по сигнатуре с публичной
+    // fun setSyncListeningEnabled(...) → Platform declaration clash. Читается только внутри класса,
+    // снаружи меняется через setSyncListeningEnabled / toggleSyncListening.
+    private var syncListeningEnabled by mutableStateOf(true)
 
     // Личное состояние: пришло ли новое сообщение чата, пока уведомления выключены (пульсирующий «!»)
     var hasPendingChatAlert by mutableStateOf(false)
@@ -68,11 +69,11 @@ class RoomExtendedController(
     private val mutedChatUids = mutableStateMapOf<String, Boolean>()
 
     fun setSyncListeningEnabled(enabled: Boolean) {
-        isSyncListeningEnabled = enabled
+        syncListeningEnabled = enabled
     }
 
     fun toggleSyncListening() {
-        isSyncListeningEnabled = !isSyncListeningEnabled
+        syncListeningEnabled = !syncListeningEnabled
     }
 
     fun clearChatAlert() {
