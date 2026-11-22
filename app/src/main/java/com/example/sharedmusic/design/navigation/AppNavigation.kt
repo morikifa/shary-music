@@ -135,6 +135,40 @@ fun AppNavigation() {
         AppSettingsStore.save(appContext, updated)
     }
 
+    // Актуализируем размер временного кэша и статус Wi-Fi при открытии Настроек
+    LaunchedEffect(selectedTab, connectionManager.isBusy) {
+        if (selectedTab == SharyTab.SETTINGS) {
+            isWifiConnectedNow = AppSettingsStore.isWifiConnected(appContext)
+            tempCacheSizeBytes = withContext(Dispatchers.IO) {
+                AppSettingsStore.calculateTempCacheBytes(appContext)
+            }
+        }
+    }
+
+    // Подключаем реальный системный эквалайзер, усиление баса, громкость и скорость к ExoPlayer
+    SharyAudioEffectsBridge(
+        musicViewModel = musicViewModel,
+        settings = appSettings,
+        isInActiveRoom = activeRoomCode != null
+    )
+
+    val cleanupTemporaryUnsavedRoomSongs: () -> Unit = {
+        val snapshot = musicViewModel.songs.value
+        val savedSet = FavoriteSongsStore.loadSavedRemoteIds(appContext).toSet()
+        snapshot.filter { it.isRemote && it.id !in savedSet }.forEach { tempSong ->
+            musicViewModel.removeSong(tempSong)
+        }
+    }
+
+    val extendedRoom = rememberRoomExtendedController(
+        roomController = connectionManager,
+        localProfile = localProfile,
+        onForcedExit = { reason ->
+            cleanupTemporaryUnsavedRoomSongs()
+            globalBannerNotice = reason
+        }
+    )
+
     // Полное выключение по таймеру сна: стоп музыки, выход из комнаты и закрытие приложения
     val triggerSleepTimerShutdown: (String) -> Unit = { message ->
         sleepTimerRemainingSec = 0
@@ -169,40 +203,6 @@ fun AppNavigation() {
             }
         }
     }
-
-    // Актуализируем размер временного кэша и статус Wi-Fi при открытии Настроек
-    LaunchedEffect(selectedTab, connectionManager.isBusy) {
-        if (selectedTab == SharyTab.SETTINGS) {
-            isWifiConnectedNow = AppSettingsStore.isWifiConnected(appContext)
-            tempCacheSizeBytes = withContext(Dispatchers.IO) {
-                AppSettingsStore.calculateTempCacheBytes(appContext)
-            }
-        }
-    }
-
-    // Подключаем реальный системный эквалайзер, усиление баса, громкость и скорость к ExoPlayer
-    SharyAudioEffectsBridge(
-        musicViewModel = musicViewModel,
-        settings = appSettings,
-        isInActiveRoom = activeRoomCode != null
-    )
-
-    val cleanupTemporaryUnsavedRoomSongs: () -> Unit = {
-        val snapshot = musicViewModel.songs.value
-        val savedSet = FavoriteSongsStore.loadSavedRemoteIds(appContext).toSet()
-        snapshot.filter { it.isRemote && it.id !in savedSet }.forEach { tempSong ->
-            musicViewModel.removeSong(tempSong)
-        }
-    }
-
-    val extendedRoom = rememberRoomExtendedController(
-        roomController = connectionManager,
-        localProfile = localProfile,
-        onForcedExit = { reason ->
-            cleanupTemporaryUnsavedRoomSongs()
-            globalBannerNotice = reason
-        }
-    )
 
     PartnerPlaybackBridge(
         musicViewModel = musicViewModel,

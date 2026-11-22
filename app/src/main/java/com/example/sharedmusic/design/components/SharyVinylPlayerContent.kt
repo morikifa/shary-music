@@ -19,6 +19,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
@@ -1378,7 +1380,7 @@ internal fun MiniSongPlateCard(
 // - получение файла из комнаты (круг + стрелка вниз) — слегка пульсирует;
 // - песня уже в комнате — человечки рядом в правом верхнем углу.
 @Composable
-private fun MiniPlateStatusOverlay(
+private fun BoxScope.MiniPlateStatusOverlay(
     badge: MiniPlateBadge
 ) {
     val surfaces = SharyThemeTokens.surfaces
