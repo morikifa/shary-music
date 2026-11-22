@@ -68,6 +68,7 @@ fun SharyShellScreen(
     isLibraryPlayerOpen: Boolean = false,
     favoriteSongIds: Set<String> = emptySet(),
     isSearchActive: Boolean = false,
+    isMainAdminInRoom: Boolean = false,
     searchQuery: String = "",
     onSearchQueryChange: (String) -> Unit = {},
     recentSearches: List<String> = emptyList(),
@@ -164,7 +165,11 @@ fun SharyShellScreen(
     // Нижний отступ средней области
     val middleBottomInsetState = animateDpAsState(
         targetValue = when {
-            isInActiveRoom -> SharyDimens.MiddleBottomInsetRoom
+            // У главного админа полоса управления музыкой остаётся отдельной строкой…
+            isInActiveRoom && isMainAdminInRoom -> SharyDimens.MiddleBottomInsetRoom
+            // …а у остальных (включая подадминов) окно с пластинкой опускается ниже
+            // и визуально охватывает кнопку остановки центрального круга
+            isInActiveRoom -> SharyDimens.MiddleBottomInsetRoomMember
             isRoomTab -> SharyDimens.MiddleBottomInsetRoomLobby
             else -> SharyDimens.MiddleBottomInsetDefault
         },
@@ -348,9 +353,10 @@ fun SharyShellScreen(
                 }
             )
 
-            // Полоса из 4 значков механики музыки — только в активной Комнате
+            // Полоса из 4 значков механики музыки — ТОЛЬКО у главного админа активной Комнаты.
+            // У подадминов и обычных участников её нет: окно с пластинкой там опускается к кнопке остановки.
             AnimatedVisibility(
-                visible = isInActiveRoom,
+                visible = isInActiveRoom && isMainAdminInRoom,
                 enter = fadeIn(animationSpec = tween(durationMillis = 200)),
                 exit = fadeOut(animationSpec = tween(durationMillis = 150)),
                 modifier = Modifier

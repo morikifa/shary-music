@@ -61,8 +61,15 @@ data class AppSettingsState(
     val bassBoostPercent: Int = 0,
     val playerVolumePercent: Int = 100,
     val playbackSpeed: Float = 1.0f,
-    val keepScreenOnInRoom: Boolean = true,
-    val vibeMotionLevel: VibeMotionLevel = VibeMotionLevel.NORMAL
+    val vibeMotionLevel: VibeMotionLevel = VibeMotionLevel.NORMAL,
+    // Личные настройки участника комнаты (видны каждому в его собственной шестерёнке)
+    val chatNotificationsEnabled: Boolean = true,
+    // Автозагрузка треков комнаты: по умолчанию включена, чтобы синхронное прослушивание стартовало сразу
+    val autoDownloadRoomTracks: Boolean = true,
+    // Синхронизация прослушивания с действиями главного админа (у админа не используется)
+    val syncListeningEnabled: Boolean = true,
+    // Таймер сна в минутах, 0 = выключен (диапазон 0..120)
+    val sleepTimerMinutes: Int = 0
 )
 
 object AppSettingsStore {
@@ -90,8 +97,11 @@ object AppSettingsStore {
         val bass = prefs.getInt("bass_boost_percent", 0).coerceIn(0, 100)
         val volume = prefs.getInt("player_volume_percent", 100).coerceIn(0, 100)
         val speed = prefs.getFloat("playback_speed", 1.0f).coerceIn(0.5f, 2.0f)
-        val keepScreenOn = prefs.getBoolean("keep_screen_on_room", true)
         val motion = VibeMotionLevel.fromKey(prefs.getString("vibe_motion_level", VibeMotionLevel.NORMAL.storageKey))
+        val chatNotify = prefs.getBoolean("chat_notifications_enabled", true)
+        val autoDownload = prefs.getBoolean("auto_download_room_tracks", true)
+        val syncListening = prefs.getBoolean("sync_listening_enabled", true)
+        val sleepTimer = prefs.getInt("sleep_timer_minutes", 0).coerceIn(0, 120)
 
         return AppSettingsState(
             themeMode = theme,
@@ -103,8 +113,11 @@ object AppSettingsStore {
             bassBoostPercent = bass,
             playerVolumePercent = volume,
             playbackSpeed = speed,
-            keepScreenOnInRoom = keepScreenOn,
-            vibeMotionLevel = motion
+            vibeMotionLevel = motion,
+            chatNotificationsEnabled = chatNotify,
+            autoDownloadRoomTracks = autoDownload,
+            syncListeningEnabled = syncListening,
+            sleepTimerMinutes = sleepTimer
         )
     }
 
@@ -123,8 +136,11 @@ object AppSettingsStore {
             .putInt("bass_boost_percent", state.bassBoostPercent.coerceIn(0, 100))
             .putInt("player_volume_percent", state.playerVolumePercent.coerceIn(0, 100))
             .putFloat("playback_speed", state.playbackSpeed.coerceIn(0.5f, 2.0f))
-            .putBoolean("keep_screen_on_room", state.keepScreenOnInRoom)
             .putString("vibe_motion_level", state.vibeMotionLevel.storageKey)
+            .putBoolean("chat_notifications_enabled", state.chatNotificationsEnabled)
+            .putBoolean("auto_download_room_tracks", state.autoDownloadRoomTracks)
+            .putBoolean("sync_listening_enabled", state.syncListeningEnabled)
+            .putInt("sleep_timer_minutes", state.sleepTimerMinutes.coerceIn(0, 120))
             .apply()
     }
 

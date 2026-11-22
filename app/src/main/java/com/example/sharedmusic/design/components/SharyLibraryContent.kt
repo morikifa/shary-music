@@ -99,13 +99,28 @@ fun SharyLibraryContent(
     modifier: Modifier = Modifier
 ) {
     val surfaces = SharyThemeTokens.surfaces
-    var activeFilter by rememberSaveable { mutableStateOf(LibraryFilterTab.ALL_SONGS) }
-    var sortMode by rememberSaveable { mutableStateOf(SongSortMode.DEFAULT) }
 
-    val metadataMap = rememberSongsMetadataMap(songs)
+    // Состояние вкладок и сортировки храним строками, а не enum-константами:
+    // при обновлении приложения с другим набором режимов сортировки восстановление сохранённого
+    // enum-значения больше не приводит к падению (это была одна из причин сбоя при работе с поиском).
+    var activeFilterName by rememberSaveable { mutableStateOf(LibraryFilterTab.ALL_SONGS.name) }
+    var sortModeName by rememberSaveable { mutableStateOf(SongSortMode.Default.name) }
+
+    val activeFilter = remember(activeFilterName) {
+        LibraryFilterTab.entries.firstOrNull { it.name == activeFilterName } ?: LibraryFilterTab.ALL_SONGS
+    }
+    val sortMode = remember(sortModeName) {
+        SongSortMode.entries.firstOrNull { it.name == sortModeName } ?: SongSortMode.Default
+    }
+    val setSortMode: (SongSortMode) -> Unit = { mode -> sortModeName = mode.name }
+
+    // Защита от повторяющихся ID: LazyColumn с одинаковыми ключами выбрасывает IllegalArgumentException
+    val uniqueSongs = remember(songs) { songs.distinctBy { it.id } }
+
+    val metadataMap = rememberSongsMetadataMap(uniqueSongs)
 
     val displayedSongs = remember(
-        songs,
+        uniqueSongs,
         favoriteSongIds,
         activeFilter,
         isSearchActive,
@@ -116,26 +131,23 @@ fun SharyLibraryContent(
         val baseList = if (isSearchActive) {
             val query = searchQuery.trim()
             if (query.isEmpty()) {
-                songs
+                uniqueSongs
             } else {
-                songs.filter { song -> containsCharsInOrder(title = song.title, query = query) }
+                uniqueSongs.filter { song -> containsCharsInOrder(title = song.title, query = query) }
             }
         } else {
             when (activeFilter) {
-                LibraryFilterTab.ALL_SONGS -> songs
-                LibraryFilterTab.FAVORITES -> songs.filter { it.id in favoriteSongIds }
+                LibraryFilterTab.ALL_SONGS -> uniqueSongs
+                LibraryFilterTab.FAVORITES -> uniqueSongs.filter { it.id in favoriteSongIds }
             }
         }
 
-        if (!isSearchActive && sortMode == SongSortMode.DEFAULT) {
-            baseList
-        } else {
-            applySortAndFormatFilter(
-                list = baseList,
-                mode = if (isSearchActive) sortMode else SongSortMode.DEFAULT,
-                metadataMap = metadataMap
-            )
-        }
+        // Список всегда идёт от даты добавления (по умолчанию), а выбранная сортировка применяется поверх
+        applySortAndFormatFilter(
+            list = baseList,
+            mode = sortMode,
+            metadataMap = metadataMap
+        )
     }
 
     Column(
@@ -158,7 +170,7 @@ fun SharyLibraryContent(
                         }
                     },
                     sortMode = sortMode,
-                    onCycleSortMode = { sortMode = sortMode.next() }
+                    onCycleSortMode = { setSortMode(sortMode.nextSafe()) }
                 )
             } else {
                 Row(
@@ -171,7 +183,7 @@ fun SharyLibraryContent(
                     LibrarySubTabButton(
                         label = stringResource(R.string.tab_all_songs),
                         isSelected = activeFilter == LibraryFilterTab.ALL_SONGS,
-                        onClick = { activeFilter = LibraryFilterTab.ALL_SONGS },
+                        onClick = { activeFilterName = LibraryFilterTab.ALL_SONGS.name },
                         modifier = Modifier.weight(1f)
                     ) { tint ->
                         SharyNoteDownloadedIcon(tint = tint)
@@ -180,7 +192,7 @@ fun SharyLibraryContent(
                     LibrarySubTabButton(
                         label = stringResource(R.string.tab_favorite_songs),
                         isSelected = activeFilter == LibraryFilterTab.FAVORITES,
-                        onClick = { activeFilter = LibraryFilterTab.FAVORITES },
+                        onClick = { activeFilterName = LibraryFilterTab.FAVORITES.name },
                         modifier = Modifier.weight(1f)
                     ) { tint ->
                         SharyHeartIcon(
@@ -280,7 +292,7 @@ private fun MergedSearchHeaderBar(
 
     val sortInteraction = remember { MutableInteractionSource() }
     val isSortPressed by sortInteraction.collectIsPressedAsState()
-    val isSortActive = sortMode != SongSortMode.DEFAULT
+    val isSortActive = sortMode != SongSortMode.Default
     val sortScaleState = rememberSharyInteractiveScaleState(
         isSelected = isSortActive,
         isPressed = isSortPressed
@@ -794,27 +806,13 @@ private fun SharySongRow(
             )
         }
 
-        val favoriteLabel = if (isFavorite) {
-            stringResource(R.string.action_favorite_remove)
-        } else {
-            stringResource(R.string.action_favorite_add)
-        }
-        val heartTint by animateColorAsState(
-            targetValue = if (isFavorite) surfaces.heartActive else surfaces.navIconInactive,
-            animationSpec = tween(durationMillis = 120),
-            label = "songHeartTint"
+        // Сердце в сером круге: круг не меняется, само сердце заливается контрастным цветом темы
+        SharyHeartButton(
+            isFavorite = isFavorite,
+            onClick = onFavoriteClick,
+            diameter = SharyDimens.SongActionTouchSize,
+            iconSize = SharyDimens.SongActionIconSize
         )
-        SongRowIconButton(
-            label = favoriteLabel,
-            isSelected = isFavorite,
-            onClick = onFavoriteClick
-        ) {
-            SharyHeartIcon(
-                filled = isFavorite,
-                tint = heartTint,
-                modifier = Modifier.size(SharyDimens.SongActionIconSize)
-            )
-        }
 
         SongRowIconButton(
             label = stringResource(R.string.action_delete_song),
@@ -893,29 +891,20 @@ private fun applySortAndFormatFilter(
     metadataMap: Map<String, SongExtraMetadata>
 ): List<Song> {
     return when (mode) {
-        SongSortMode.DEFAULT -> list
-        SongSortMode.SIZE_DESC -> list.sortedByDescending { metadataMap[it.id]?.sizeBytes ?: 0L }
-        SongSortMode.SIZE_ASC -> list.sortedBy { metadataMap[it.id]?.sizeBytes ?: 0L }
+        // Сначала новые (по дате добавления) — базовый порядок списка
         SongSortMode.DATE_DESC -> list.sortedByDescending { metadataMap[it.id]?.addedTimestampMs ?: 0L }
         SongSortMode.DATE_ASC -> list.sortedBy { metadataMap[it.id]?.addedTimestampMs ?: 0L }
-        SongSortMode.DURATION_DESC -> list.sortedByDescending { metadataMap[it.id]?.durationMs ?: it.durationMs }
-        SongSortMode.DURATION_ASC -> list.sortedBy { metadataMap[it.id]?.durationMs ?: it.durationMs }
-        SongSortMode.TITLE_ASC -> list.sortedBy { it.title.lowercase() }
-        SongSortMode.TITLE_DESC -> list.sortedByDescending { it.title.lowercase() }
-        SongSortMode.ONLY_MP3 -> list.filter {
-            (metadataMap[it.id]?.extension ?: it.uri.path?.substringAfterLast('.', "")?.lowercase()) == "mp3"
-        }
-        SongSortMode.NON_MP3 -> list.filter {
-            val ext = metadataMap[it.id]?.extension ?: it.uri.path?.substringAfterLast('.', "")?.lowercase()
-            !ext.isNullOrBlank() && ext != "mp3"
-        }
+        SongSortMode.SIZE_DESC -> list.sortedByDescending { metadataMap[it.id]?.sizeBytes ?: 0L }
+        SongSortMode.SIZE_ASC -> list.sortedBy { metadataMap[it.id]?.sizeBytes ?: 0L }
     }
 }
 
 private fun containsCharsInOrder(title: String, query: String): Boolean {
     if (query.isEmpty()) return true
+    if (title.isEmpty()) return false
     var queryIndex = 0
     for (ch in title) {
+        if (queryIndex >= query.length) return true
         if (ch.equals(query[queryIndex], ignoreCase = true)) {
             queryIndex++
             if (queryIndex == query.length) return true

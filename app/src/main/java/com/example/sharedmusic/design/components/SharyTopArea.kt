@@ -55,7 +55,7 @@ import kotlin.math.sqrt
 
 // Область 2 (из 4): Верхняя полупрозрачная панель с плавным овальным вырезом посередине.
 // В обычном режиме: логотип SHARY слева и поиск справа.
-// В активной Комнате: значок выхода [→ слева, а справа копирование + #КОД + поделиться (как на фото).
+// В активной Комнате: значок выхода [→ слева, справа #КОД и «поделиться».
 @Composable
 fun SharyTopArea(
     modifier: Modifier = Modifier,
@@ -123,18 +123,7 @@ fun SharyTopArea(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(top = 4.dp)
                 ) {
-                    TopBarCompactIconButton(
-                        label = stringResource(R.string.action_copy_room_code),
-                        onClick = onCopyRoomCodeClick
-                    ) {
-                        SharyCopyRoomCodeIcon(
-                            tint = surfaces.navIconSelected,
-                            modifier = Modifier.size(21.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(4.dp))
-
+                    // Иконка копирования кода комнаты убрана — код можно скопировать нажатием на сам #КОД
                     Text(
                         text = "#$activeRoomCode",
                         color = surfaces.textPrimary,

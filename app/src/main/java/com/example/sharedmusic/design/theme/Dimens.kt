@@ -70,7 +70,7 @@ object SharyDimens {
 
     // Элементы винилового проигрывателя и уголка чата/сворачивания (одинаковый размер 64.dp)
     val PlayerCornerTriangleSize: Dp = 64.dp
-    val PlayerVinylMaxSize: Dp = 248.dp
+    val PlayerVinylMaxSize: Dp = 290.dp
     val PlayerPlayButtonSize: Dp = 58.dp
     val PlayerMiniPlateSize: Dp = 94.dp
     val PlayerMiniPlateCornerRadius: Dp = 12.dp
@@ -84,9 +84,13 @@ object SharyDimens {
     val MiddleBottomInsetRoomLobby: Dp =
         ScreenOuterMargin + BottomAreaBarHeight + 10.dp
 
-    // Во вкладке «Комната» ПОСЛЕ входа/создания (появляется полоса из 4 значков музыки и круг Play)
+    // Во вкладке «Комната» ПОСЛЕ входа/создания у главного админа (полоса из 4 значков музыки и круг Play)
     val MiddleBottomInsetRoom: Dp =
         ScreenOuterMargin + BottomAreaBarHeight + RoomTransportBandHeight + 8.dp
+
+    // Та же вкладка у всех остальных участников: окно опускается ниже и охватывает кнопку остановки
+    val MiddleBottomInsetRoomMember: Dp =
+        ScreenOuterMargin + BottomAreaBarHeight - 12.dp
 
     // Толщина полупрозрачной стеклянной обводки
     val GlassBorderWidth: Dp = 1.dp

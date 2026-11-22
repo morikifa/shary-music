@@ -55,6 +55,95 @@ class RoomExtendedController(
 
     var toastNotice by mutableStateOf<String?>(null)
 
+    // Личное состояние прослушивания: включена ли синхронизация с действиями главного админа
+    var isSyncListeningEnabled by mutableStateOf(true)
+        private set
+
+    // Личное состояние: пришло ли новое сообщение чата, пока уведомления выключены (пульсирующий «!»)
+    var hasPendingChatAlert by mutableStateOf(false)
+        private set
+
+    private val mutedChatUids = mutableStateMapOf<String, Boolean>()
+
+    fun setSyncListeningEnabled(enabled: Boolean) {
+        isSyncListeningEnabled = enabled
+    }
+
+    fun toggleSyncListening() {
+        isSyncListeningEnabled = !isSyncListeningEnabled
+    }
+
+    fun clearChatAlert() {
+        hasPendingChatAlert = false
+    }
+
+    // Вызывается после получения новых входящих сообщений: показывает пульсирующий «!» у чата,
+    // если пользователь отключил уведомления в личных настройках.
+    fun markIncomingChatAlert() {
+        hasPendingChatAlert = true
+    }
+
+    // Может ли текущий пользователь управлять этим участником (кик / запрет чата / назначение подадмином)
+    fun canManageParticipant(target: RoomDevice): Boolean {
+        val uid = myUid ?: return false
+        if (target.id == uid) return false
+        if (target.role == RoomRole.ADMIN) return false
+        return when (roomController.myRole) {
+            RoomRole.ADMIN -> true
+            RoomRole.MODERATOR -> target.role == RoomRole.MEMBER
+            RoomRole.MEMBER -> false
+        }
+    }
+
+    // Запрет или разрешение писать в чат конкретному участнику
+    fun setParticipantChatMuted(target: RoomDevice, muted: Boolean) {
+        if (!canManageParticipant(target)) {
+            toastNotice = "Ограничивать участников могут только админы"
+            return
+        }
+        val code = roomController.currentRoomCode ?: return
+        roomController.database
+            .child("rooms")
+            .child(code)
+            .child("muted")
+            .child(target.id)
+            .setValue(muted)
+            .addOnSuccessListener {
+                toastNotice = if (muted) {
+                    "${resolveDisplayName(target)}: запрещено писать в чат"
+                } else {
+                    "${resolveDisplayName(target)}: снова может писать в чат"
+                }
+            }
+    }
+
+    fun isParticipantChatMuted(uid: String): Boolean = mutedChatUids[uid] == true
+
+    // Назначение подадмином (доступно только главному админу) и снятие прав подадмина
+    fun setParticipantModerator(target: RoomDevice, isModerator: Boolean) {
+        val code = roomController.currentRoomCode ?: return
+        if (roomController.myRole != RoomRole.ADMIN) {
+            toastNotice = "Назначать подадминов может только главный админ"
+            return
+        }
+        if (target.role == RoomRole.ADMIN) return
+        val newRole = if (isModerator) RoomRole.MODERATOR else RoomRole.MEMBER
+        roomController.database
+            .child("rooms")
+            .child(code)
+            .child("devices")
+            .child(target.id)
+            .child("role")
+            .setValue(newRole.name)
+            .addOnSuccessListener {
+                toastNotice = if (isModerator) {
+                    "${resolveDisplayName(target)} назначен подадмином"
+                } else {
+                    "${resolveDisplayName(target)} больше не подадмин"
+                }
+            }
+    }
+
     private var observedCode: String? = null
     private var profilesRef: DatabaseReference? = null
     private var profilesListener: ValueEventListener? = null
@@ -75,6 +164,8 @@ class RoomExtendedController(
     private var selfDeviceWatchListener: ValueEventListener? = null
     private var connectedWatchRef: DatabaseReference? = null
     private var connectedWatchListener: ValueEventListener? = null
+    private var mutedWatchRef: DatabaseReference? = null
+    private var mutedWatchListener: ValueEventListener? = null
     private var latestLocalProfileSnapshot: LocalUserProfile = LocalUserProfile()
 
     val myUid: String?
@@ -197,6 +288,10 @@ class RoomExtendedController(
         val uid = myUid ?: return
         val trimmed = rawText.trim().take(500)
         if (trimmed.isEmpty()) return
+        if (isParticipantChatMuted(uid)) {
+            toastNotice = "Вам запрещено писать в чат комнаты"
+            return
+        }
 
         val myDeviceName = roomController.connectedDevices
             .firstOrNull { it.id == uid }
@@ -512,6 +607,25 @@ class RoomExtendedController(
             connRef.addValueEventListener(connListener)
         }
 
+        // 3.5 Слушаем список запретов писать в чат (ограничения админов и подадминов)
+        val mutedRef = roomRef.child("muted")
+        val mutedListener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                mutedChatUids.clear()
+                for (child in snapshot.children) {
+                    val key = child.key ?: continue
+                    if (child.getValue(Boolean::class.java) == true) {
+                        mutedChatUids[key] = true
+                    }
+                }
+            }
+
+            override fun onCancelled(error: DatabaseError) {}
+        }
+        mutedRef.addValueEventListener(mutedListener)
+        mutedWatchRef = mutedRef
+        mutedWatchListener = mutedListener
+
         // 4. Слушаем полное удаление комнаты главным админом
         val infoRef = roomRef.child("info")
         val infoListener = object : ValueEventListener {
@@ -542,6 +656,7 @@ class RoomExtendedController(
         roomInfoWatchListener?.let { roomInfoWatchRef?.removeEventListener(it) }
         selfDeviceWatchListener?.let { selfDeviceWatchRef?.removeEventListener(it) }
         connectedWatchListener?.let { connectedWatchRef?.removeEventListener(it) }
+        mutedWatchListener?.let { mutedWatchRef?.removeEventListener(it) }
 
         profilesListener = null
         chatListener = null
@@ -549,6 +664,7 @@ class RoomExtendedController(
         roomInfoWatchListener = null
         selfDeviceWatchListener = null
         connectedWatchListener = null
+        mutedWatchListener = null
 
         profilesRef = null
         chatRef = null
@@ -556,6 +672,9 @@ class RoomExtendedController(
         roomInfoWatchRef = null
         selfDeviceWatchRef = null
         connectedWatchRef = null
+        mutedWatchRef = null
+        mutedChatUids.clear()
+        hasPendingChatAlert = false
         observedCode = null
 
         participantProfiles.clear()

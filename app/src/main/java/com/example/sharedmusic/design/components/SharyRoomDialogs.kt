@@ -696,7 +696,7 @@ fun SharyManageParticipantDialog(
                         filled = false,
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
-                            room.promoteToModerator(targetDevice.id)
+                            extendedRoom.setParticipantModerator(targetDevice, true)
                             onDismiss()
                         }
                     )
@@ -706,11 +706,25 @@ fun SharyManageParticipantDialog(
                         filled = false,
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
-                            room.demoteToMember(targetDevice.id)
+                            extendedRoom.setParticipantModerator(targetDevice, false)
                             onDismiss()
                         }
                     )
                 }
+            }
+
+            // Ограничение общения: запрет или разрешение писать в чат комнаты
+            if (extendedRoom.canManageParticipant(targetDevice)) {
+                val isMuted = extendedRoom.isParticipantChatMuted(targetDevice.id)
+                MonochromeActionPill(
+                    text = if (isMuted) "Разрешить писать в чат" else "Запретить писать в чат",
+                    filled = false,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        extendedRoom.setParticipantChatMuted(targetDevice, !isMuted)
+                        onDismiss()
+                    }
+                )
             }
 
             if (canKick) {
