@@ -56,11 +56,13 @@ class RoomExtendedController(
     var toastNotice by mutableStateOf<String?>(null)
 
     // Личное состояние прослушивания: включена ли синхронизация с действиями главного админа.
-    // Имя свойства НЕ начинается с `is`: для `var isXxx` Kotlin генерирует JVM-сеттер setXxx(Z)V
-    // независимо от видимости (private тоже), а он совпадал по сигнатуре с публичной
-    // fun setSyncListeningEnabled(...) → Platform declaration clash. Читается только внутри класса,
-    // снаружи меняется через setSyncListeningEnabled / toggleSyncListening.
-    private var syncListeningEnabled by mutableStateOf(true)
+    // Имя свойства оканчивается на State НАМЕРЕННО: Kotlin генерирует JVM-аксессоры как
+    // "set" + имя свойства с заглавной буквы, поэтому свойства syncListeningEnabled /
+    // isSyncListeningEnabled давали сеттер setSyncListeningEnabled(Z)V, совпадавший по
+    // сигнатуре с публичной fun setSyncListeningEnabled(...) → Platform declaration clash.
+    // Видимость (private / private set) на генерацию аксессоров НЕ влияет.
+    // Читается только внутри класса; снаружи — setSyncListeningEnabled / toggleSyncListening.
+    private var syncListeningEnabledState by mutableStateOf(true)
 
     // Личное состояние: пришло ли новое сообщение чата, пока уведомления выключены (пульсирующий «!»)
     var hasPendingChatAlert by mutableStateOf(false)
@@ -69,11 +71,11 @@ class RoomExtendedController(
     private val mutedChatUids = mutableStateMapOf<String, Boolean>()
 
     fun setSyncListeningEnabled(enabled: Boolean) {
-        syncListeningEnabled = enabled
+        syncListeningEnabledState = enabled
     }
 
     fun toggleSyncListening() {
-        syncListeningEnabled = !syncListeningEnabled
+        syncListeningEnabledState = !syncListeningEnabledState
     }
 
     fun clearChatAlert() {
