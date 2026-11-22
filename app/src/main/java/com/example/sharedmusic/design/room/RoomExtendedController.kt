@@ -55,9 +55,11 @@ class RoomExtendedController(
 
     var toastNotice by mutableStateOf<String?>(null)
 
-    // Личное состояние прослушивания: включена ли синхронизация с действиями главного админа
-    var isSyncListeningEnabled by mutableStateOf(true)
-        private set
+    // Личное состояние прослушивания: включена ли синхронизация с действиями главного админа.
+    // Свойство приватное: у `var isXxx` сеттер компилируется в JVM-метод setXxx(Z)V и конфликтовал
+    // с публичной fun setSyncListeningEnabled(...) (Platform declaration clash). Читается только
+    // внутри класса, снаружи меняется через setSyncListeningEnabled / toggleSyncListening.
+    private var isSyncListeningEnabled by mutableStateOf(true)
 
     // Личное состояние: пришло ли новое сообщение чата, пока уведомления выключены (пульсирующий «!»)
     var hasPendingChatAlert by mutableStateOf(false)
