@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -52,6 +53,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -205,7 +209,7 @@ fun SharyVinylPlayerContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(horizontal = 24.dp),
+                    .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
                 SharySpinningVinylDisc(
@@ -267,28 +271,18 @@ fun SharyVinylPlayerContent(
                     )
                 }
 
-                val favLabel = if (isFavorite) {
-                    stringResource(R.string.action_favorite_remove)
-                } else {
-                    stringResource(R.string.action_favorite_add)
-                }
-                val heartTint by animateColorAsState(
-                    targetValue = if (isFavorite) surfaces.playerAccent else surfaces.navIconInactive,
-                    animationSpec = tween(120),
-                    label = "playerHeartTint"
+                // Название чуть короче от значка сердца: небольшой зазор, чтобы бегущая строка
+                // не прикасалась к серому кругу сердечка (несколько dp)
+                Spacer(modifier = Modifier.width(10.dp))
+
+                // Сердце в сером круге: круг остаётся серым, само сердце заливается
+                // контрастным цветом темы (молоко в тёмных темах, угольный в светлой)
+                SharyHeartButton(
+                    isFavorite = isFavorite,
+                    onClick = { onToggleFavorite(displayedSong) },
+                    diameter = 34.dp,
+                    iconSize = 20.dp
                 )
-                PlayerSmallIconButton(
-                    label = favLabel,
-                    isSelected = isFavorite,
-                    touchSize = 36.dp,
-                    onClick = { onToggleFavorite(displayedSong) }
-                ) {
-                    SharyHeartIcon(
-                        filled = isFavorite,
-                        tint = heartTint,
-                        modifier = Modifier.size(21.dp)
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.height(4.dp))
@@ -347,7 +341,7 @@ fun SharyVinylPlayerContent(
                     verticalAlignment = Alignment.Bottom,
                     modifier = Modifier.fillMaxSize()
                 ) { page ->
-                    val plateSong = songs[page]
+                    val plateSong = songs.getOrNull(page) ?: return@HorizontalPager
                     val plateMeta = metadataMap[plateSong.id]
                     val isCentered = pagerState.currentPage == page
                     val isCurrentlyPlayingPlate = plateSong.id == currentSongId && isPlaying
@@ -535,9 +529,27 @@ private fun SharySpinningVinylDisc(
     val latestOnPreview by rememberUpdatedState(onScratchPreviewMs)
     val latestOnCommitSeek by rememberUpdatedState(onCommitSeekMs)
 
+
+    // Пока экран не виден (приложение свёрнуто или погас), вращение не считается:
+    // это убирает постоянную нагрузку на CPU/GPU в фоне и лишний нагрев устройства.
+    val lifecycleOwnerForSpin = LocalLifecycleOwner.current
+    var isScreenVisibleForSpin by remember { mutableStateOf(true) }
+    DisposableEffect(lifecycleOwnerForSpin) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isScreenVisibleForSpin = true
+                Lifecycle.Event.ON_PAUSE,
+                Lifecycle.Event.ON_STOP -> isScreenVisibleForSpin = false
+                else -> Unit
+            }
+        }
+        lifecycleOwnerForSpin.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwnerForSpin.lifecycle.removeObserver(observer) }
+    }
+
     // Автоматическое вращение пластинки (останавливается, когда пользователь крутит пластинку пальцем или на паузе)
-    LaunchedEffect(isSpinning, isFingerScratching) {
-        if (!isSpinning || isFingerScratching) return@LaunchedEffect
+    LaunchedEffect(isSpinning, isFingerScratching, isScreenVisibleForSpin) {
+        if (!isSpinning || isFingerScratching || !isScreenVisibleForSpin) return@LaunchedEffect
         var lastNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->
@@ -1164,6 +1176,40 @@ private fun PlayerSmallIconButton(
     }
 }
 
+// Единые часы пульсации значков-статусов: один общий поток кадров на всё приложение.
+// Все значки читают это значение в фазе отрисовки, рекомпозиций на кадр нет.
+internal object MiniPlatePulseClock {
+    val state = androidx.compose.runtime.mutableFloatStateOf(0f)
+    val stopped = androidx.compose.runtime.mutableFloatStateOf(0f)
+
+    @androidx.compose.runtime.Composable
+    fun keepRunning() {
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            var lastNanos = 0L
+            while (true) {
+                androidx.compose.runtime.withFrameNanos { frameNanos ->
+                    if (lastNanos != 0L) {
+                        val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                        state.floatValue = (state.floatValue + dt * 1.05f) % 1f
+                    }
+                    lastNanos = frameNanos
+                }
+            }
+        }
+    }
+}
+
+// Статус карточки песни в слайдере комнаты (рисуется поверх самого изображения обложки)
+enum class MiniPlateBadge {
+    NONE,
+    // Песня ещё не отправлена на сервер комнаты: пульсирующий значок отправки
+    UPLOAD_PENDING,
+    // Песня уже в комнате, но файл ещё не получен: пульсирующий значок получения файла
+    RECEIVING,
+    // Песня уже есть в комнате (значок человечков рядом, как при входе в комнату)
+    IN_ROOM
+}
+
 @Composable
 internal fun MiniSongPlateCard(
     title: String,
@@ -1172,7 +1218,10 @@ internal fun MiniSongPlateCard(
     isPlayingPlate: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onDeleteClick: (() -> Unit)? = null
+    onDeleteClick: (() -> Unit)? = null,
+    badge: MiniPlateBadge = MiniPlateBadge.NONE,
+    // Показывать ли статус на карточке (вне комнаты значки не нужны)
+    showStatusOverlay: Boolean = false
 ) {
     val surfaces = SharyThemeTokens.surfaces
     val shape = RoundedCornerShape(SharyDimens.PlayerMiniPlateCornerRadius)
@@ -1276,6 +1325,10 @@ internal fun MiniSongPlateCard(
                         modifier = Modifier.fillMaxSize(0.64f)
                     )
                 }
+
+                if (showStatusOverlay && badge != MiniPlateBadge.NONE) {
+                    MiniPlateStatusOverlay(badge = badge)
+                }
             }
 
             Spacer(modifier = Modifier.height(3.dp))
@@ -1320,11 +1373,88 @@ internal fun MiniSongPlateCard(
     }
 }
 
+// Значок статуса поверх изображения песни в слайдере комнаты:
+// - отправка на сервер (круг + стрелка вверх) — слегка пульсирует;
+// - получение файла из комнаты (круг + стрелка вниз) — слегка пульсирует;
+// - песня уже в комнате — человечки рядом в правом верхнем углу.
 @Composable
-private fun RightToLeftFadingSongTitle(
+private fun MiniPlateStatusOverlay(
+    badge: MiniPlateBadge
+) {
+    val surfaces = SharyThemeTokens.surfaces
+
+    val isPulsing = badge == MiniPlateBadge.UPLOAD_PENDING || badge == MiniPlateBadge.RECEIVING
+    // Одна общая «фаза» пульсации на всё приложение: все значки мигают синхронно,
+    // а не по своему кадровому циклу на карточку. Это убирает десятки одновременных
+    // бесконечных анимаций, которые грели корпус и вызывали просадки FPS.
+    val pulseState = if (isPulsing) MiniPlatePulseClock.state else MiniPlatePulseClock.stopped
+    if (isPulsing) MiniPlatePulseClock.keepRunning()
+
+    when (badge) {
+        MiniPlateBadge.UPLOAD_PENDING, MiniPlateBadge.RECEIVING -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val t = pulseState.value
+                        val wave = kotlin.math.sin(t * 2f * PI.toFloat())
+                        val s = 1f + 0.07f * wave
+                        scaleX = s
+                        scaleY = s
+                        alpha = 0.52f + 0.20f * (1f - kotlin.math.abs(0.5f - t) * 2f)
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                // Мягкая тёмная подложка, чтобы значок читался на любой обложке
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.26f))
+                )
+                if (badge == MiniPlateBadge.UPLOAD_PENDING) {
+                    SharyUploadToRoomIcon(
+                        tint = SharyMilk.copy(alpha = 0.92f),
+                        modifier = Modifier.size(28.dp)
+                    )
+                } else {
+                    SharyReceiveFileIcon(
+                        tint = SharyMilk.copy(alpha = 0.92f),
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+            }
+        }
+
+        MiniPlateBadge.IN_ROOM -> {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(2.dp)
+                    .size(18.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.Black.copy(alpha = 0.42f)),
+                contentAlignment = Alignment.Center
+            ) {
+                SharyTogetherPeopleIcon(
+                    tint = SharyMilk.copy(alpha = 0.94f),
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+        }
+
+        MiniPlateBadge.NONE -> Unit
+    }
+}
+
+// Бегущая строка названия (маркиза): текст уезжает влево, пропадает и стартует заново.
+// Используется и в плашках песен, и в карточке информации профиля.
+@Composable
+internal fun RightToLeftFadingSongTitle(
     title: String,
     textColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fontSize: androidx.compose.ui.unit.TextUnit = 11.sp,
+    fontWeight: FontWeight = FontWeight.Medium
 ) {
     val density = LocalDensity.current
     val speedPxPerSec = with(density) { 26.dp.toPx() }
@@ -1333,19 +1463,31 @@ private fun RightToLeftFadingSongTitle(
     var textWidthPx by remember { mutableFloatStateOf(0f) }
     val offsetX = remember(title) { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(title, boxWidthPx, textWidthPx) {
-        if (boxWidthPx <= 1f || textWidthPx <= 1f) return@LaunchedEffect
-        offsetX.floatValue = boxWidthPx * 0.16f
+    // Маркиза запускается только когда текст реально не помещается в свою плашку.
+    // Раньше бесконечный цикл кадров крутился всегда — это грело устройство и давало лаги.
+    val needsMarquee = textWidthPx > boxWidthPx + 1f
+
+    // Маркиза двигается ~30 раз в секунду вместо 60+: визуально плавно, а кадров CPU/GPU вдвое меньше
+    val marqueeFrameIntervalNanos = 33_000_000L
+
+    LaunchedEffect(title, boxWidthPx, textWidthPx, needsMarquee) {
+        if (!needsMarquee) {
+            offsetX.floatValue = 0f
+            return@LaunchedEffect
+        }
+        offsetX.floatValue = boxWidthPx * 0.10f
         val wrapRight = boxWidthPx
         val endLeft = -textWidthPx
 
         var lastNanos = 0L
+        var lastAppliedNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->
-                if (lastNanos != 0L) {
+                if (lastNanos != 0L && frameNanos - lastAppliedNanos >= marqueeFrameIntervalNanos) {
                     val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
                     val next = offsetX.floatValue - speedPxPerSec * dt
                     offsetX.floatValue = if (next < endLeft) wrapRight else next
+                    lastAppliedNanos = frameNanos
                 }
                 lastNanos = frameNanos
             }
@@ -1374,8 +1516,8 @@ private fun RightToLeftFadingSongTitle(
         Text(
             text = title,
             color = textColor,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Visible,

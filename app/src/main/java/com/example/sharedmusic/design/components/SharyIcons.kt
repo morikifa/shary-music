@@ -1,13 +1,24 @@
 package com.example.sharedmusic.design.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -23,29 +34,37 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.dp
 import com.example.sharedmusic.design.navigation.SharyTab
+import com.example.sharedmusic.design.theme.SharyBlack
 import com.example.sharedmusic.design.theme.SharyDimens
+import com.example.sharedmusic.design.theme.SharyMilk
+import com.example.sharedmusic.design.theme.SharyThemeTokens
 import com.example.sharedmusic.R
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Режимы сортировки и фильтрации песен в строке поиска
+// Режимы сортировки песен в строке поиска: остались только по дате добавления (по умолчанию) и по весу файла
 enum class SongSortMode(val labelResId: Int) {
-    DEFAULT(R.string.action_sort_default),
-    SIZE_DESC(R.string.action_sort_size_desc),
-    SIZE_ASC(R.string.action_sort_size_asc),
     DATE_DESC(R.string.action_sort_date_desc),
     DATE_ASC(R.string.action_sort_date_asc),
-    DURATION_DESC(R.string.action_sort_duration_desc),
-    DURATION_ASC(R.string.action_sort_duration_asc),
-    TITLE_ASC(R.string.action_sort_title_asc),
-    TITLE_DESC(R.string.action_sort_title_desc),
-    ONLY_MP3(R.string.action_sort_only_mp3),
-    NON_MP3(R.string.action_sort_non_mp3);
+    SIZE_DESC(R.string.action_sort_size_desc),
+    SIZE_ASC(R.string.action_sort_size_asc);
 
     fun next(): SongSortMode {
         val all = entries
         return all[(ordinal + 1) % all.size]
+    }
+
+    // Безопасный переход к следующему режиму даже для устаревшего/неизвестного значения
+    fun nextSafe(): SongSortMode {
+        val all = entries
+        val index = all.indexOfFirst { it == this }
+        return if (index < 0) Default else all[(index + 1) % all.size]
+    }
+
+    companion object {
+        // По умолчанию музыка идёт от даты добавления (сначала новые)
+        val Default: SongSortMode = DATE_DESC
     }
 }
 
@@ -393,37 +412,6 @@ fun SharySortModeIcon(
         )
 
         when (mode) {
-            SongSortMode.DEFAULT -> {
-                // Изначальные статичные две стрелки: вверх и вниз
-                drawVerticalArrow(x = 8.2f * u, topY = 4.6f * u, bottomY = 19.4f * u, pointUp = true, u = u, tint = tint)
-                drawVerticalArrow(x = 15.8f * u, topY = 4.6f * u, bottomY = 19.4f * u, pointUp = false, u = u, tint = tint)
-            }
-
-            SongSortMode.SIZE_DESC, SongSortMode.SIZE_ASC -> {
-                // Значок веса файла (гирька/диск) слева + стрелка ↑/↓ справа
-                drawRoundRect(
-                    color = tint,
-                    topLeft = Offset(3.0f * u, 9.6f * u),
-                    size = Size(8.8f * u, 9.2f * u),
-                    cornerRadius = CornerRadius(2.0f * u, 2.0f * u),
-                    style = stroke
-                )
-                drawCircle(
-                    color = tint,
-                    radius = 2.0f * u,
-                    center = Offset(7.4f * u, 7.2f * u),
-                    style = stroke
-                )
-                drawVerticalArrow(
-                    x = 17.8f * u,
-                    topY = 5.0f * u,
-                    bottomY = 19.0f * u,
-                    pointUp = mode == SongSortMode.SIZE_ASC,
-                    u = u,
-                    tint = tint
-                )
-            }
-
             SongSortMode.DATE_DESC, SongSortMode.DATE_ASC -> {
                 // Значок даты добавления (часы) слева + стрелка ↑/↓ справа
                 val cx = 7.6f * u
@@ -450,78 +438,26 @@ fun SharySortModeIcon(
                 )
             }
 
-            SongSortMode.DURATION_DESC, SongSortMode.DURATION_ASC -> {
-                // Значок длительности проигрывания (звуковые полоски разной высоты) слева + стрелка ↑/↓ справа
-                val sw = 1.75f * u
-                drawLine(tint, Offset(3.4f * u, 9.5f * u), Offset(3.4f * u, 15.5f * u), sw, StrokeCap.Round)
-                drawLine(tint, Offset(6.8f * u, 6.5f * u), Offset(6.8f * u, 18.5f * u), sw, StrokeCap.Round)
-                drawLine(tint, Offset(10.2f * u, 10.5f * u), Offset(10.2f * u, 14.5f * u), sw, StrokeCap.Round)
-                drawVerticalArrow(
-                    x = 17.8f * u,
-                    topY = 5.0f * u,
-                    bottomY = 19.0f * u,
-                    pointUp = mode == SongSortMode.DURATION_ASC,
-                    u = u,
-                    tint = tint
-                )
-            }
-
-            SongSortMode.TITLE_ASC, SongSortMode.TITLE_DESC -> {
-                // Значок алфавита (буква А) слева + стрелка ↑/↓ справа
-                val letterA = Path().apply {
-                    moveTo(3.2f * u, 18.2f * u)
-                    lineTo(7.4f * u, 6.2f * u)
-                    lineTo(11.6f * u, 18.2f * u)
-                    moveTo(4.7f * u, 14.2f * u)
-                    lineTo(10.1f * u, 14.2f * u)
-                }
-                drawPath(path = letterA, color = tint, style = stroke)
-                drawVerticalArrow(
-                    x = 17.8f * u,
-                    topY = 5.0f * u,
-                    bottomY = 19.0f * u,
-                    pointUp = mode == SongSortMode.TITLE_ASC,
-                    u = u,
-                    tint = tint
-                )
-            }
-
-            SongSortMode.ONLY_MP3, SongSortMode.NON_MP3 -> {
-                // Значок аудиофайла (только MP3 или кроме MP3 с диагональной чертой) + стрелка ↑/↓ справа
+            SongSortMode.SIZE_DESC, SongSortMode.SIZE_ASC -> {
+                // Значок веса файла (гирька/диск) слева + стрелка ↑/↓ справа
                 drawRoundRect(
                     color = tint,
-                    topLeft = Offset(2.8f * u, 6.2f * u),
-                    size = Size(9.2f * u, 11.8f * u),
+                    topLeft = Offset(3.0f * u, 9.6f * u),
+                    size = Size(8.8f * u, 9.2f * u),
                     cornerRadius = CornerRadius(2.0f * u, 2.0f * u),
                     style = stroke
                 )
                 drawCircle(
                     color = tint,
-                    radius = 1.4f * u,
-                    center = Offset(6.7f * u, 14.0f * u),
-                    style = Fill
+                    radius = 2.0f * u,
+                    center = Offset(7.4f * u, 7.2f * u),
+                    style = stroke
                 )
-                drawLine(
-                    color = tint,
-                    start = Offset(8.0f * u, 14.0f * u),
-                    end = Offset(8.0f * u, 9.2f * u),
-                    strokeWidth = 1.5f * u,
-                    cap = StrokeCap.Round
-                )
-                if (mode == SongSortMode.NON_MP3) {
-                    drawLine(
-                        color = tint,
-                        start = Offset(2.4f * u, 18.4f * u),
-                        end = Offset(12.6f * u, 5.8f * u),
-                        strokeWidth = 1.7f * u,
-                        cap = StrokeCap.Round
-                    )
-                }
                 drawVerticalArrow(
                     x = 17.8f * u,
                     topY = 5.0f * u,
                     bottomY = 19.0f * u,
-                    pointUp = mode == SongSortMode.ONLY_MP3,
+                    pointUp = mode == SongSortMode.SIZE_ASC,
                     u = u,
                     tint = tint
                 )
@@ -630,7 +566,9 @@ fun SharyNoteDownloadedIcon(
     }
 }
 
-// Иконка сердечка
+// Иконка сердечка.
+// Когда трек в избранном, серый круг остаётся, а само сердце заливается контрастным цветом
+// (молоком в тёмной теме и угольным в светлой) — см. SharyHeartButton.
 @Composable
 fun SharyHeartIcon(
     filled: Boolean,
@@ -1548,3 +1486,421 @@ fun SharyPasswordEyeIcon(
 }
 
 
+
+// ===== Новые значки комнаты и личного синхронизированного прослушивания =====
+
+// Значок синхронизации в стиле приложения: две круглые стрелки, образующие «восьмёрку» (как в примере SYNC)
+@Composable
+fun SharySyncIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(22.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val strokeWidth = 2.0f * u
+        val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Butt, join = StrokeJoin.Miter)
+
+        // Верхняя дуга: идёт слева-снизу вправо-вверх с остриём вправо-вверх
+        val upper = Path().apply {
+            moveTo(3.4f * u, 12.6f * u)
+            cubicTo(3.4f * u, 7.0f * u, 9.6f * u, 4.4f * u, 15.2f * u, 6.6f * u)
+            lineTo(18.4f * u, 8.0f * u)
+        }
+        drawPath(path = upper, color = tint, style = stroke)
+
+        val upperHead = Path().apply {
+            moveTo(15.0f * u, 1.6f * u)
+            lineTo(21.6f * u, 4.4f * u)
+            lineTo(18.6f * u, 7.6f * u)
+        }
+        drawPath(path = upperHead, color = tint, style = stroke)
+
+        // Нижняя дуга: зеркально, с остриём влево-вниз
+        val lower = Path().apply {
+            moveTo(20.6f * u, 11.4f * u)
+            cubicTo(20.6f * u, 17.0f * u, 14.4f * u, 19.6f * u, 8.8f * u, 17.4f * u)
+            lineTo(5.6f * u, 16.0f * u)
+        }
+        drawPath(path = lower, color = tint, style = stroke)
+
+        val lowerHead = Path().apply {
+            moveTo(9.0f * u, 22.4f * u)
+            lineTo(2.4f * u, 19.6f * u)
+            lineTo(5.4f * u, 16.4f * u)
+        }
+        drawPath(path = lowerHead, color = tint, style = stroke)
+    }
+}
+
+// Полупрозрачный значок отправки песни на сервер комнаты (кружок и стрелка вверх внутри него)
+@Composable
+fun SharyUploadToRoomIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(26.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val sw = 1.8f * u
+        val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+        drawCircle(
+            color = tint,
+            radius = 9.4f * u,
+            center = Offset(12f * u, 12f * u),
+            style = stroke
+        )
+        drawLine(
+            color = tint,
+            start = Offset(12f * u, 16.8f * u),
+            end = Offset(12f * u, 8.4f * u),
+            strokeWidth = sw,
+            cap = StrokeCap.Round
+        )
+        val arrow = Path().apply {
+            moveTo(8.8f * u, 11.4f * u)
+            lineTo(12f * u, 8.0f * u)
+            lineTo(15.2f * u, 11.4f * u)
+        }
+        drawPath(path = arrow, color = tint, style = stroke)
+    }
+}
+
+// Полупрозрачный значок получения файла из комнаты (кружок и стрелка вниз в него, «принять файл»)
+@Composable
+fun SharyReceiveFileIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(26.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val sw = 1.8f * u
+        val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+        drawCircle(
+            color = tint,
+            radius = 9.4f * u,
+            center = Offset(12f * u, 12f * u),
+            style = stroke
+        )
+        drawLine(
+            color = tint,
+            start = Offset(12f * u, 7.2f * u),
+            end = Offset(12f * u, 14.4f * u),
+            strokeWidth = sw,
+            cap = StrokeCap.Round
+        )
+        val arrow = Path().apply {
+            moveTo(8.8f * u, 11.4f * u)
+            lineTo(12f * u, 14.8f * u)
+            lineTo(15.2f * u, 11.4f * u)
+        }
+        drawPath(path = arrow, color = tint, style = stroke)
+    }
+}
+
+// Значок «два человечка рядом» (в комнате отмечена песня, уже добавленная в комнату админом)
+@Composable
+fun SharyTogetherPeopleIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(16.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val stroke = Stroke(
+            width = 1.9f * u,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+
+        // Левый человечек
+        drawCircle(
+            color = tint,
+            radius = 2.5f * u,
+            center = Offset(7.6f * u, 9.0f * u),
+            style = stroke
+        )
+        val leftShoulders = Path().apply {
+            moveTo(3.2f * u, 18.4f * u)
+            cubicTo(3.6f * u, 15.2f * u, 5.4f * u, 14.0f * u, 7.6f * u, 14.0f * u)
+            cubicTo(9.8f * u, 14.0f * u, 11.6f * u, 15.2f * u, 12.0f * u, 18.4f * u)
+        }
+        drawPath(path = leftShoulders, color = tint, style = stroke)
+
+        // Правый человечек
+        drawCircle(
+            color = tint,
+            radius = 2.5f * u,
+            center = Offset(16.4f * u, 9.0f * u),
+            style = stroke
+        )
+        val rightShoulders = Path().apply {
+            moveTo(12.0f * u, 18.4f * u)
+            cubicTo(12.4f * u, 15.2f * u, 14.2f * u, 14.0f * u, 16.4f * u, 14.0f * u)
+            cubicTo(18.6f * u, 14.0f * u, 20.4f * u, 15.2f * u, 20.8f * u, 18.4f * u)
+        }
+        drawPath(path = rightShoulders, color = tint, style = stroke)
+    }
+}
+
+// Значок ноты с плюсом: добавить песню комнаты в свою библиотеку
+@Composable
+fun SharyNotePlusIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(18.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val sw = 1.9f * u
+
+        drawCircle(
+            color = tint,
+            radius = 2.8f * u,
+            center = Offset(7.0f * u, 15.8f * u),
+            style = Fill
+        )
+        val stem = Path().apply {
+            moveTo(9.5f * u, 15.6f * u)
+            lineTo(9.5f * u, 4.8f * u)
+        }
+        drawPath(
+            path = stem,
+            color = tint,
+            style = Stroke(width = sw, cap = StrokeCap.Round)
+        )
+        // Плюс справа сверху
+        drawLine(
+            color = tint,
+            start = Offset(17.6f * u, 5.2f * u),
+            end = Offset(17.6f * u, 11.6f * u),
+            strokeWidth = sw,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = tint,
+            start = Offset(14.4f * u, 8.4f * u),
+            end = Offset(20.8f * u, 8.4f * u),
+            strokeWidth = sw,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+// Значок «кирпич» (кружок и горизонтальная палка, не касающаяся границ): песня уже в своей библиотеке
+@Composable
+fun SharyInLibraryBrickIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(18.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val stroke = Stroke(width = 1.9f * u, cap = StrokeCap.Round)
+
+        drawCircle(
+            color = tint,
+            radius = 8.4f * u,
+            center = Offset(12f * u, 12f * u),
+            style = stroke
+        )
+        drawLine(
+            color = tint,
+            start = Offset(7.4f * u, 12f * u),
+            end = Offset(16.6f * u, 12f * u),
+            strokeWidth = 1.9f * u,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+// Маленький значок уведомления (восклицательный знак в кружке) для пульсирующей метки у чата
+@Composable
+fun SharyAlertDotIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(12.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        drawCircle(
+            color = tint,
+            radius = 11.4f * u,
+            center = Offset(12f * u, 12f * u)
+        )
+        val markColor = Color.Black.copy(alpha = 0.86f)
+        drawLine(
+            color = markColor,
+            start = Offset(12f * u, 6.2f * u),
+            end = Offset(12f * u, 13.4f * u),
+            strokeWidth = 2.6f * u,
+            cap = StrokeCap.Round
+        )
+        drawCircle(
+            color = markColor,
+            radius = 1.6f * u,
+            center = Offset(12f * u, 17.6f * u)
+        )
+    }
+}
+
+// Значок последних треков слева: горизонтальные полоски «время» (для сортировки по времени)
+@Composable
+fun SharyArrowDoubleHorizontalIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(22.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val sw = 1.9f * u
+
+        drawLine(
+            color = tint,
+            start = Offset(3.2f * u, 8.6f * u),
+            end = Offset(17.6f * u, 8.6f * u),
+            strokeWidth = sw,
+            cap = StrokeCap.Round
+        )
+        val head1 = Path().apply {
+            moveTo(14.4f * u, 5.2f * u)
+            lineTo(18.6f * u, 8.6f * u)
+            lineTo(14.4f * u, 12.0f * u)
+        }
+        drawPath(
+            path = head1,
+            color = tint,
+            style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+
+        drawLine(
+            color = tint,
+            start = Offset(6.4f * u, 15.4f * u),
+            end = Offset(20.8f * u, 15.4f * u),
+            strokeWidth = sw,
+            cap = StrokeCap.Round
+        )
+        val head2 = Path().apply {
+            moveTo(9.6f * u, 12.0f * u)
+            lineTo(5.4f * u, 15.4f * u)
+            lineTo(9.6f * u, 18.8f * u)
+        }
+        drawPath(
+            path = head2,
+            color = tint,
+            style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+}
+
+// Маленькая шестерёнка в кружке для личных настроек участника комнаты (видна каждому только своя)
+@Composable
+fun SharyGearCircleIcon(
+    tint: Color,
+    circleTint: Color,
+    modifier: Modifier = Modifier.size(26.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        drawCircle(
+            color = circleTint,
+            radius = 11.0f * u,
+            center = Offset(12f * u, 12f * u)
+        )
+        drawCircle(
+            color = tint,
+            radius = 2.4f * u,
+            center = Offset(12f * u, 12f * u),
+            style = Stroke(width = 1.7f * u)
+        )
+        val teeth = 8
+        for (i in 0 until teeth) {
+            val angle = (2.0 * PI * i / teeth).toFloat()
+            val inner = 3.6f * u
+            val outer = 5.4f * u
+            drawLine(
+                color = tint,
+                start = Offset(
+                    12f * u + inner * cos(angle),
+                    12f * u + inner * sin(angle)
+                ),
+                end = Offset(
+                    12f * u + outer * cos(angle),
+                    12f * u + outer * sin(angle)
+                ),
+                strokeWidth = 1.7f * u,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
+
+// Кнопка «сердце в сером круге»: круг всегда остаётся серым (songRowFill), а сердце при добавлении
+// в избранное заливается контрастным цветом темы — молоком в тёмных темах, угольным в светлой.
+@Composable
+fun SharyHeartButton(
+    isFavorite: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    diameter: Dp = 34.dp,
+    iconSize: Dp = 19.dp,
+    enabled: Boolean = true
+) {
+    val surfaces = SharyThemeTokens.surfaces
+    val interaction = remember { MutableInteractionSource() }
+    val isPressed by interaction.collectIsPressedAsState()
+    val scaleState = rememberSharyInteractiveScaleState(
+        isSelected = isFavorite,
+        isPressed = isPressed,
+        pressedScale = 1.14f
+    )
+    // Контрастный цвет сердца: молоко в тёмных темах, угольный в светлой
+    val activeHeartColor = if (surfaces.isLight) SharyBlack else SharyMilk
+    val heartTint by animateColorAsState(
+        targetValue = if (isFavorite) activeHeartColor else surfaces.navIconInactive,
+        animationSpec = tween(130),
+        label = "heartButtonTint"
+    )
+
+    Box(
+        modifier = modifier
+            .size(diameter)
+            .graphicsLayer {
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
+            }
+            .drawBehind {
+                // Серый круг остаётся всегда — меняется только цвет самого сердца
+                drawCircle(color = surfaces.songRowFill)
+                drawCircle(
+                    color = surfaces.songRowBorder,
+                    radius = size.minDimension / 2f,
+                    style = Stroke(width = 1.dp.toPx())
+                )
+            }
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        SharyHeartIcon(
+            filled = isFavorite,
+            tint = heartTint,
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+// Три точки («троеточие») для маленького поля ввода в карточке информации о песне
+@Composable
+fun SharyEllipsisIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(14.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val r = 2.1f * u
+        drawCircle(color = tint, radius = r, center = Offset(5.4f * u, 12f * u))
+        drawCircle(color = tint, radius = r, center = Offset(12f * u, 12f * u))
+        drawCircle(color = tint, radius = r, center = Offset(18.6f * u, 12f * u))
+    }
+}

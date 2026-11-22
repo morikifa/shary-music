@@ -13,9 +13,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import com.example.sharedmusic.design.theme.SharyDimens
@@ -126,6 +128,40 @@ fun OneUiGlassBox(
                     cy = h * (0.68f + 0.20f * sin(p + 1.4f)),
                     radius = r * 0.85f,
                     brush = brushes.milkShimmer
+                )
+
+                // 5. Жидкое стекло: тонкий световой блик сверху-слева по форме панели и мягкая
+                // «линза» у нижней кромки — даёт объём и преломление, не добавляя ни одной рекомпозиции
+                drawRect(
+                    brush = Brush.linearGradient(
+                        0.0f to surfaces.textPrimary.copy(alpha = 0.055f),
+                        0.42f to Color.Transparent,
+                        1.0f to surfaces.textPrimary.copy(alpha = 0.012f),
+                        start = Offset(0f, 0f),
+                        end = Offset(w, h)
+                    )
+                )
+
+                // Тёмное внутреннее затемнение у самого края — эффект толщины стекла
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.82f to Color.Transparent,
+                        1.0f to Color.Black.copy(alpha = if (surfaces.isLight) 0.03f else 0.14f)
+                    )
+                )
+
+                // Верхняя световая кромка (тонкая линия блика)
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        0.0f to Color.Transparent,
+                        0.18f to surfaces.textPrimary.copy(alpha = 0.22f),
+                        0.55f to surfaces.textPrimary.copy(alpha = 0.07f),
+                        1.0f to Color.Transparent
+                    ),
+                    start = Offset(6.dp.toPx(), 1.dp.toPx()),
+                    end = Offset(w - 6.dp.toPx(), 1.dp.toPx()),
+                    strokeWidth = 1.dp.toPx()
                 )
             }
             .border(

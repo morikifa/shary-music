@@ -6,12 +6,19 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -130,19 +137,47 @@ fun rememberSharyVibeController(
         }
     }
 
-    LaunchedEffect(isPlaying, motionMultiplier) {
-        if (motionMultiplier <= 0.01f) return@LaunchedEffect
+    // Оптимизация под слабые и старые устройства: фон перерисовывается не чаще,
+    // чем нужно визуально (~30 FPS на бюджетниках, 60 на остальных). Вид при этом не меняется,
+    // а нагрузка на GPU/CPU и нагрев заметно падают — фаза всё равно считается по времени кадра.
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val vibeFrameIntervalNanos = remember(context) { frameIntervalForDevice(context) }
+
+    // Когда приложение уходит в фон (или экран погас), покадровая анимация фона полностью
+    // останавливается: без этого устройство продолжает греться и расходовать батарею в фоне.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isScreenVisible by remember { mutableStateOf(true) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isScreenVisible = true
+                Lifecycle.Event.ON_PAUSE,
+                Lifecycle.Event.ON_STOP -> isScreenVisible = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(isPlaying, motionMultiplier, isScreenVisible) {
+        if (motionMultiplier <= 0.01f || !isScreenVisible) return@LaunchedEffect
         val speed = (if (isPlaying) 0.92f else 0.28f) * motionMultiplier
         var lastFrameNanos = 0L
+        var lastDrawNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->
                 if (lastFrameNanos != 0L) {
                     val deltaSec = ((frameNanos - lastFrameNanos) / 1_000_000_000f)
                         .coerceIn(0f, 0.05f)
-                    controller.phaseRad.floatValue =
-                        (controller.phaseRad.floatValue + deltaSec * speed) % TWO_PI
-                    controller.shimmerPhaseRad.floatValue =
-                        (controller.shimmerPhaseRad.floatValue + deltaSec * 0.22f * motionMultiplier) % TWO_PI
+                    // Пропускаем лишние кадры: обновляем фазу только когда прошёл интервал кадра
+                    if (frameNanos - lastDrawNanos >= vibeFrameIntervalNanos || lastDrawNanos == 0L) {
+                        lastDrawNanos = frameNanos
+                        controller.phaseRad.floatValue =
+                            (controller.phaseRad.floatValue + deltaSec * speed) % TWO_PI
+                        controller.shimmerPhaseRad.floatValue =
+                            (controller.shimmerPhaseRad.floatValue + deltaSec * 0.22f * motionMultiplier) % TWO_PI
+                    }
                 }
                 lastFrameNanos = frameNanos
             }
@@ -168,6 +203,24 @@ fun rememberSharyVibeController(
     }
 
     return controller
+}
+
+// Интервал обновления фоновой сцены под текущее устройство.
+// Внешний вид не меняется — волны всё равно плавные, просто на слабых чипах меньше лишних кадров,
+// что снижает нагрев и энергопотребление (актуально для старых Android и бюджетных моделей).
+private fun frameIntervalForDevice(context: android.content.Context): Long {
+    val activityManager = context.getSystemService(android.content.Context.ACTIVITY_SERVICE)
+        as? android.app.ActivityManager
+    val isLowRam = activityManager?.isLowRamDevice == true
+    val cores = Runtime.getRuntime().availableProcessors()
+    val sdk = android.os.Build.VERSION.SDK_INT
+    val nanosAt30 = 33_000_000L
+    val nanosAt45 = 22_000_000L
+    return when {
+        isLowRam || cores <= 4 || sdk < android.os.Build.VERSION_CODES.S -> nanosAt30
+        cores <= 6 -> nanosAt45
+        else -> 16_000_000L
+    }
 }
 
 // Лёгкая полноэкранная векторная сцена на ОДНОМ Canvas без тяжёлых аппаратных RenderEffect blur:

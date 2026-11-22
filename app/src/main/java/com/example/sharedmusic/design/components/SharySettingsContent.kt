@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +25,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -107,23 +109,12 @@ fun SharySettingsContent(
 
             SettingsToggleRow(
                 icon = { SharySafeMp3ShieldIcon(tint = surfaces.textPrimary, modifier = Modifier.size(20.dp)) },
-                title = "Только MP3 (безопасные файлы)",
-                subtitle = "Проверка заголовка ID3/MPEG и блокировка посторонних форматов",
+                title = "Только безопасные файлы",
+                subtitle = "Проверяется заголовок файла: тег ID3v2 или кадр MPEG в первых 4 КБ. " +
+                    "Опасные сигнатуры (MZ, PK, ELF) и посторонние форматы блокируются до передачи.",
                 checked = settings.onlySafeMp3Files,
                 onCheckedChange = { enabled ->
                     onUpdateSettings(settings.copy(onlySafeMp3Files = enabled))
-                }
-            )
-
-            SettingsDivider()
-
-            SettingsToggleRow(
-                icon = { SharyRoomIcon(tint = surfaces.textPrimary, modifier = Modifier.size(20.dp)) },
-                title = "Не выключать экран в комнате",
-                subtitle = "Удерживает подсветку экрана во время совместного прослушивания",
-                checked = settings.keepScreenOnInRoom,
-                onCheckedChange = { enabled ->
-                    onUpdateSettings(settings.copy(keepScreenOnInRoom = enabled))
                 }
             )
         }
@@ -322,12 +313,14 @@ fun SharySettingsContent(
                     }
 
                     Text(
-                        text = if (sleepTimerRemainingSec > 0) {
-                            val m = sleepTimerRemainingSec / 60
-                            val s = sleepTimerRemainingSec % 60
-                            String.format(Locale.US, "Пауза через %d:%02d", m, s)
-                        } else {
-                            "Выключен"
+                        text = when {
+                            sleepTimerRemainingSec > 0 -> {
+                                val m = sleepTimerRemainingSec / 60
+                                val s = sleepTimerRemainingSec % 60
+                                String.format(Locale.US, "Выключение через %d:%02d", m, s)
+                            }
+                            settings.sleepTimerMinutes > 0 -> "Нет, ${settings.sleepTimerMinutes} мин"
+                            else -> "Нет"
                         },
                         color = if (sleepTimerRemainingSec > 0) surfaces.textPrimary else surfaces.textSecondary,
                         fontSize = 11.sp,
@@ -335,25 +328,51 @@ fun SharySettingsContent(
                     )
                 }
 
-                val timerOptions = remember { listOf(0, 15, 30, 45, 60) }
+                // Один непрерывный ползунок: «Нет» -> 120 минут, шаг 5 минут.
+                // При срабатывании приложение реально останавливает музыку и выходит из комнаты.
+                val minSliderValue = 0f
+                val maxSliderValue = 120f
+                val stepCount = 23 // 120 / 5 = 24 позиции, интервалов 23
+                val sliderValue = settings.sleepTimerMinutes.toFloat().coerceIn(minSliderValue, maxSliderValue)
+
+                Slider(
+                    value = sliderValue,
+                    onValueChange = { raw ->
+                        val snapped = ((raw / 5f).roundToInt() * 5).coerceIn(0, 120)
+                        if (snapped != settings.sleepTimerMinutes) {
+                            onSelectSleepTimerMinutes(snapped)
+                        }
+                    },
+                    valueRange = minSliderValue..maxSliderValue,
+                    steps = stepCount,
+                    colors = SliderDefaults.colors(
+                        thumbColor = surfaces.textPrimary,
+                        activeTrackColor = surfaces.textPrimary,
+                        inactiveTrackColor = surfaces.textSecondary.copy(alpha = 0.28f),
+                        activeTickColor = Color.Transparent,
+                        inactiveTickColor = Color.Transparent
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp)
+                )
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    timerOptions.forEach { mins ->
-                        val active = if (mins == 0) {
-                            sleepTimerRemainingSec <= 0
-                        } else {
-                            val approxMin = (sleepTimerRemainingSec + 59) / 60
-                            sleepTimerRemainingSec > 0 && approxMin == mins
-                        }
-                        CompactOptionChip(
-                            label = if (mins == 0) "Выкл" else "$mins м",
-                            selected = active,
-                            modifier = Modifier.weight(1f),
-                            onClick = { onSelectSleepTimerMinutes(mins) }
-                        )
-                    }
+                    Text(
+                        text = "Нет",
+                        color = if (settings.sleepTimerMinutes == 0) surfaces.textPrimary else surfaces.textSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = if (settings.sleepTimerMinutes == 0) FontWeight.SemiBold else FontWeight.Normal
+                    )
+                    Text(
+                        text = "120 мин",
+                        color = if (settings.sleepTimerMinutes >= 120) surfaces.textPrimary else surfaces.textSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = if (settings.sleepTimerMinutes >= 120) FontWeight.SemiBold else FontWeight.Normal
+                    )
                 }
             }
         }

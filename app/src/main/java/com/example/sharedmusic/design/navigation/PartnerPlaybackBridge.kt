@@ -30,6 +30,10 @@ fun PartnerPlaybackBridge(
     isShuffleEnabled: Boolean,
     wifiOnlyTransfers: Boolean = false,
     onlySafeMp3Files: Boolean = false,
+    // Синхронизация прослушивания с главным админом: при выключении удалённые команды не применяются
+    isSyncListeningEnabled: Boolean = true,
+    // Автозагрузка песен комнаты: скачивать трек сразу, не дожидаясь нажатия значка получения файла
+    autoDownloadRoomTracks: Boolean = true,
     onBlockedNotice: (String) -> Unit = {}
 ) {
     val appContext = LocalContext.current.applicationContext
@@ -41,6 +45,8 @@ fun PartnerPlaybackBridge(
     val latestWifiOnly by rememberUpdatedState(wifiOnlyTransfers)
     val latestSafeMp3Only by rememberUpdatedState(onlySafeMp3Files)
     val latestOnBlocked by rememberUpdatedState(onBlockedNotice)
+    val latestSync by rememberUpdatedState(isSyncListeningEnabled)
+    val latestAutoDownload by rememberUpdatedState(autoDownloadRoomTracks)
 
     val latestRemoteCommand = remember {
         AtomicReference<RemotePlaybackCommand?>(null)
@@ -106,6 +112,9 @@ fun PartnerPlaybackBridge(
         }
 
         connectionManager.setPlaybackListener { command ->
+            // Пользователь выключил синхронизацию: слушаем независимо, команды админа не применяем
+            if (!latestSync) return@setPlaybackListener
+
             latestRemoteCommand.set(command)
 
             val applied = musicViewModel.applyRemotePlayback(command)
@@ -160,8 +169,12 @@ fun PartnerPlaybackBridge(
                                             songId = track.id
                                         )
 
+                                        // Автозагрузка: сразу запускаем трек, чтобы синхронное прослушивание не рвалось.
+                                        // Если автозагрузка выключена — трек просто появляется в библиотеке и ждёт нажатия.
                                         val newest = latestRemoteCommand.get()
+                                        val shouldAutoStart = latestAutoDownload && latestSync
                                         if (
+                                            shouldAutoStart &&
                                             newest != null &&
                                             newest.trackId == track.id &&
                                             connectionManager.isLatestPlaybackCommand(newest)

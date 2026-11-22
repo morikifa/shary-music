@@ -17,10 +17,10 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.sharedmusic.design.components.SharyAdminSelfSettingsDialog
 import com.example.sharedmusic.design.components.SharyKickParticipantConfirmDialog
@@ -28,6 +28,7 @@ import com.example.sharedmusic.design.components.SharyLeaveRoomConfirmDialog
 import com.example.sharedmusic.design.components.SharyManageParticipantDialog
 import com.example.sharedmusic.design.components.SharyProfileContent
 import com.example.sharedmusic.design.components.SharyRoomChatDialog
+import com.example.sharedmusic.design.components.SharyRoomPersonalSettingsDialog
 import com.example.sharedmusic.design.components.SharyRoomMiddleContent
 import com.example.sharedmusic.design.components.SharyRoomParticipantsStrip
 import com.example.sharedmusic.design.components.SharySettingsContent
@@ -55,7 +56,6 @@ import kotlin.math.abs
 fun AppNavigation() {
     val activityContext = LocalContext.current
     val appContext = activityContext.applicationContext
-    val rootView = LocalView.current
     val musicViewModel: MusicViewModel = viewModel()
     val coroutineScope = rememberCoroutineScope()
 
@@ -64,8 +64,10 @@ fun AppNavigation() {
     var selectedTab by rememberSaveable { mutableStateOf(SharyTab.LIBRARY) }
     var isShuffleEnabled by rememberSaveable { mutableStateOf(false) }
     var isRepeatEnabled by rememberSaveable { mutableStateOf(false) }
-    var isSearchActive by rememberSaveable { mutableStateOf(false) }
-    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var isSearchActive by remember { mutableStateOf(false) }
+    // Строка поиска намеренно НЕ сохраняется в Bundle: при восстановлении состояния после сбоя
+    // устаревший текст больше не подставляется в новый список и не вызывает повторного падения.
+    var searchQuery by remember { mutableStateOf("") }
     var isLibraryPlayerOpen by rememberSaveable { mutableStateOf(false) }
     var playerSelectedSongId by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -85,6 +87,16 @@ fun AppNavigation() {
         mutableStateOf(AppSettingsStore.load(appContext))
     }
     var sleepTimerRemainingSec by rememberSaveable { mutableIntStateOf(0) }
+    // Значение из ползунка в Настройках применяется к обратному отсчёту только при его изменении
+    // пользователем (стартовое значение при запуске приложения не перезаписывает идущий отсчёт)
+    var appliedSleepMinutes by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(appSettings.sleepTimerMinutes) {
+        if (appSettings.sleepTimerMinutes != appliedSleepMinutes) {
+            appliedSleepMinutes = appSettings.sleepTimerMinutes
+            sleepTimerRemainingSec = appSettings.sleepTimerMinutes * 60
+        }
+    }
+
     var tempCacheSizeBytes by remember { mutableLongStateOf(0L) }
     var isWifiConnectedNow by remember { mutableStateOf(AppSettingsStore.isWifiConnected(appContext)) }
 
@@ -96,6 +108,11 @@ fun AppNavigation() {
 
     // Состояния модальных окон Комнаты
     var showAdminSelfSettings by remember { mutableStateOf(false) }
+    var showPersonalSettings by remember { mutableStateOf(false) }
+    // Открыт ли поиск музыки внутри комнаты (среднее окно перевернуто) — для обработки кнопки «назад»
+    var isRoomSearchOpen by remember { mutableStateOf(false) }
+    // Синхронизация прослушивания с главным админом (локальное состояние, по умолчанию включена)
+    var syncListening by rememberSaveable { mutableStateOf(appSettings.syncListeningEnabled) }
     var managedParticipant by remember { mutableStateOf<RoomDevice?>(null) }
     var kickConfirmParticipant by remember { mutableStateOf<RoomDevice?>(null) }
     var showLeaveRoomConfirm by remember { mutableStateOf(false) }
@@ -118,26 +135,37 @@ fun AppNavigation() {
         AppSettingsStore.save(appContext, updated)
     }
 
-    // Удержание подсветки экрана во время активной Комнаты (если включено в Настройках)
-    val shouldKeepScreenOn = activeRoomCode != null && appSettings.keepScreenOnInRoom
-    DisposableEffect(rootView, shouldKeepScreenOn) {
-        val prev = rootView.keepScreenOn
-        rootView.keepScreenOn = shouldKeepScreenOn
-        onDispose {
-            rootView.keepScreenOn = prev
+    // Полное выключение по таймеру сна: стоп музыки, выход из комнаты и закрытие приложения
+    val triggerSleepTimerShutdown: (String) -> Unit = { message ->
+        sleepTimerRemainingSec = 0
+        appliedSleepMinutes = 0
+        appSettings = appSettings.copy(sleepTimerMinutes = 0)
+        AppSettingsStore.save(appContext, appSettings)
+        if (musicViewModel.isPlaying.value) {
+            musicViewModel.toggleMusic()
+        }
+        musicViewModel.stopMusic()
+        if (connectionManager.currentRoomCode != null) {
+            extendedRoom.leaveRoomCleanly()
+        }
+        globalBannerNotice = message
+        val activity = activityContext as? android.app.Activity
+        coroutineScope.launch {
+            delay(650L)
+            runCatching {
+                activity?.finishAndRemoveTask()
+                activity?.finish()
+            }
         }
     }
 
-    // Живой отсчёт таймера сна с автоматической паузой воспроизведения
+    // Живой отсчёт таймера сна: по завершении музыка реально останавливается и приложение выключается
     LaunchedEffect(sleepTimerRemainingSec > 0) {
         while (sleepTimerRemainingSec > 0) {
             delay(1_000L)
             sleepTimerRemainingSec -= 1
             if (sleepTimerRemainingSec == 0) {
-                if (musicViewModel.isPlaying.value) {
-                    musicViewModel.toggleMusic()
-                }
-                globalBannerNotice = "Таймер сна завершён — воспроизведение поставлено на паузу"
+                triggerSleepTimerShutdown("Таймер сна сработал — музыка остановлена")
             }
         }
     }
@@ -184,14 +212,16 @@ fun AppNavigation() {
         isShuffleEnabled = isShuffleEnabled,
         wifiOnlyTransfers = appSettings.wifiOnlyTransfers,
         onlySafeMp3Files = appSettings.onlySafeMp3Files,
+        isSyncListeningEnabled = syncListening,
+        autoDownloadRoomTracks = appSettings.autoDownloadRoomTracks,
         onBlockedNotice = { msg -> extendedRoom.toastNotice = msg }
     )
 
     BackHandler(enabled = selectedTab == SharyTab.ROOM && activeRoomCode != null) {
-        if (extendedRoom.isChatOpen) {
-            extendedRoom.closeChat()
-        } else {
-            showLeaveRoomConfirm = true
+        when {
+            extendedRoom.isChatOpen -> extendedRoom.closeChat()
+            isRoomSearchOpen -> isRoomSearchOpen = false
+            else -> showLeaveRoomConfirm = true
         }
     }
 
@@ -248,6 +278,72 @@ fun AppNavigation() {
             }
             lastSongId = activeId
             lastPosMs = posMs
+        }
+    }
+
+    // Пульсирующий «!» у значка чата: приходят новые сообщения, а уведомления в личных настройках выключены
+    LaunchedEffect(extendedRoom.unreadChatCount, appSettings.chatNotificationsEnabled, extendedRoom.isChatOpen) {
+        if (!appSettings.chatNotificationsEnabled && !extendedRoom.isChatOpen && extendedRoom.unreadChatCount > 0) {
+            extendedRoom.markIncomingChatAlert()
+        }
+    }
+    LaunchedEffect(extendedRoom.isChatOpen) {
+        if (extendedRoom.isChatOpen) {
+            extendedRoom.clearChatAlert()
+        }
+    }
+
+    // Сброс личного флага синхронизации при выходе из комнаты
+    LaunchedEffect(activeRoomCode) {
+        if (activeRoomCode == null) {
+            syncListening = appSettings.syncListeningEnabled
+            extendedRoom.setSyncListeningEnabled(appSettings.syncListeningEnabled)
+        }
+    }
+
+    // Ручное действие слушателя (своя остановка/перемотка/запуск) выключает синхронизацию:
+    // с этого момента он слушает независимо, пока снова не нажмёт SYNC.
+    val disableSyncByUserAction: () -> Unit = {
+        if (
+            syncListening &&
+            activeRoomCode != null &&
+            connectionManager.myRole != RoomRole.ADMIN
+        ) {
+            syncListening = false
+            extendedRoom.setSyncListeningEnabled(false)
+            updateSettings(appSettings.copy(syncListeningEnabled = false))
+            extendedRoom.toastNotice = "Синхронизация отключена — вы слушаете независимо"
+        }
+    }
+
+    // Очистка кэша при полном закрытии приложения: песни, полученные из комнаты,
+    // но не добавленные в свою библиотеку, удаляются вместе со смахиванием вкладки.
+    val latestSongsForCleanup by rememberUpdatedState(allSongs)
+    val latestSavedIdsForCleanup by rememberUpdatedState(savedRemoteIdSet)
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching {
+                RoomCacheCleaner.cleanupUnsavedRemoteSongs(
+                    context = appContext,
+                    songs = latestSongsForCleanup,
+                    savedRemoteIds = latestSavedIdsForCleanup
+                )
+            }
+        }
+    }
+
+    // Переключение синхронизации: включение возвращает пользователя к действиям админа,
+    // выключение позволяет слушать независимо (на аватарке появляется линия разрыва)
+    val toggleSyncListening: () -> Unit = {
+        val next = !syncListening
+        syncListening = next
+        extendedRoom.setSyncListeningEnabled(next)
+        updateSettings(appSettings.copy(syncListeningEnabled = next))
+        if (next) {
+            // Мгновенная ресинхронизация: пробуем подхватить текущее состояние админа
+            extendedRoom.toastNotice = "Синхронизация включена — слушаем вместе с админом"
+        } else {
+            extendedRoom.toastNotice = "Синхронизация выключена — независимое прослушивание"
         }
     }
 
@@ -388,7 +484,7 @@ fun AppNavigation() {
                 }
             }
             markRemoteSongSavedToLibrary(songObj.id)
-            extendedRoom.toastNotice = "Песня добавлена в вашу библиотеку"
+            extendedRoom.toastNotice = "Вы добавили музыку к себе в список"
         } else if (roomTrack != null) {
             val cachedSong = allSongs.firstOrNull {
                 it.id == roomTrack.id ||
@@ -404,7 +500,7 @@ fun AppNavigation() {
                     }
                 }
                 markRemoteSongSavedToLibrary(cachedSong.id)
-                extendedRoom.toastNotice = "Песня добавлена в вашу библиотеку"
+                extendedRoom.toastNotice = "Вы добавили музыку к себе в список"
             } else {
                 if (appSettings.wifiOnlyTransfers && !AppSettingsStore.isWifiConnected(appContext)) {
                     extendedRoom.toastNotice = "Включена загрузка только по Wi-Fi"
@@ -426,7 +522,7 @@ fun AppNavigation() {
                         songId = roomTrack.id
                     )
                     markRemoteSongSavedToLibrary(roomTrack.id)
-                    extendedRoom.toastNotice = "Песня скачана в вашу библиотеку"
+                    extendedRoom.toastNotice = "Вы добавили музыку к себе в список"
                 }
             }
         }
@@ -472,6 +568,7 @@ fun AppNavigation() {
             isLibraryPlayerOpen = isLibraryPlayerOpen,
             favoriteSongIds = favoriteSongIdSet,
             isSearchActive = isSearchActive,
+            isMainAdminInRoom = connectionManager.myRole == RoomRole.ADMIN,
             searchQuery = searchQuery,
             onSearchQueryChange = { newQuery -> searchQuery = newQuery },
             recentSearches = recentSearches,
@@ -498,32 +595,33 @@ fun AppNavigation() {
             },
             onPlaySpecificSong = { chosenSong ->
                 if (activeRoomCode != null && !connectionManager.canControlPlayback()) {
-                    globalBannerNotice = "В комнате управлять воспроизведением могут только админы"
-                } else {
-                    playerSelectedSongId = chosenSong.id
-                    if (currentSong?.id != chosenSong.id) {
-                        musicViewModel.playSong(chosenSong)
-                    } else if (!isPlaying) {
-                        musicViewModel.toggleMusic()
-                    }
+                    // Своя песня — независимое прослушивание: синхронизация отключается
+                    disableSyncByUserAction()
+                }
+                playerSelectedSongId = chosenSong.id
+                if (currentSong?.id != chosenSong.id) {
+                    musicViewModel.playSong(chosenSong)
+                } else if (!isPlaying) {
+                    musicViewModel.toggleMusic()
                 }
             },
             onPlayPauseSelectedSong = { selectedSong ->
                 if (activeRoomCode != null && !connectionManager.canControlPlayback()) {
-                    globalBannerNotice = "В комнате управлять воспроизведением могут только админы"
+                    disableSyncByUserAction()
+                }
+                playerSelectedSongId = selectedSong.id
+                if (currentSong?.id == selectedSong.id) {
+                    musicViewModel.toggleMusic()
                 } else {
-                    playerSelectedSongId = selectedSong.id
-                    if (currentSong?.id == selectedSong.id) {
-                        musicViewModel.toggleMusic()
-                    } else {
-                        musicViewModel.playSong(selectedSong)
-                    }
+                    musicViewModel.playSong(selectedSong)
                 }
             },
             onSeekSelectedSong = { song, targetMs ->
                 if (activeRoomCode != null && !connectionManager.canControlPlayback()) {
-                    globalBannerNotice = "В комнате перематывать могут только админы"
-                } else {
+                    // Своя перемотка — независимое прослушивание: синхронизация отключается
+                    disableSyncByUserAction()
+                }
+                run {
                     if (currentSong?.id != song.id) {
                         val wasPlaying = isPlaying
                         playerSelectedSongId = song.id
@@ -604,9 +702,9 @@ fun AppNavigation() {
             onDeleteSong = deleteSongEverywhere,
             onPlayPauseClick = {
                 if (selectedTab == SharyTab.ROOM && activeRoomCode != null) {
+                    // Обычный участник может слушать независимо: его действие выключает синхронизацию
                     if (!connectionManager.canControlPlayback()) {
-                        extendedRoom.toastNotice = "Управлять воспроизведением могут только админы"
-                        return@SharyShellScreen
+                        disableSyncByUserAction()
                     }
                     val roomPlaylist = connectionManager.roomTracks.mapNotNull { rt ->
                         allSongs.firstOrNull {
@@ -633,8 +731,7 @@ fun AppNavigation() {
             onPreviousClick = {
                 if (selectedTab == SharyTab.ROOM && activeRoomCode != null) {
                     if (!connectionManager.canControlPlayback()) {
-                        extendedRoom.toastNotice = "Переключать треки могут только админы"
-                        return@SharyShellScreen
+                        disableSyncByUserAction()
                     }
                     val roomPlaylist = connectionManager.roomTracks.mapNotNull { rt ->
                         allSongs.firstOrNull {
@@ -674,8 +771,7 @@ fun AppNavigation() {
             onNextClick = {
                 if (selectedTab == SharyTab.ROOM && activeRoomCode != null) {
                     if (!connectionManager.canControlPlayback()) {
-                        extendedRoom.toastNotice = "Переключать треки могут только админы"
-                        return@SharyShellScreen
+                        disableSyncByUserAction()
                     }
                     val roomPlaylist = connectionManager.roomTracks.mapNotNull { rt ->
                         allSongs.firstOrNull {
@@ -761,17 +857,17 @@ fun AppNavigation() {
                 SharyRoomParticipantsStrip(
                     extendedRoom = extendedRoom,
                     localProfile = localProfile,
+                    isSyncListeningActive = syncListening,
                     onParticipantAvatarClick = { device ->
                         val myId = extendedRoom.myUid ?: "local_self"
                         val isMe = device.id == myId || device.id == "local_self"
                         when {
-                            isMe && connectionManager.myRole == RoomRole.ADMIN -> {
-                                showAdminSelfSettings = true
-                            }
+                            // Своя шестерёнка в кружочке открывает ЛИЧНЫЕ настройки каждому участнику
                             isMe -> {
-                                selectedTab = SharyTab.PROFILE
+                                showPersonalSettings = true
                             }
-                            connectionManager.myRole == RoomRole.ADMIN || extendedRoom.canKickParticipant(device) -> {
+                            connectionManager.myRole == RoomRole.ADMIN ||
+                                connectionManager.myRole == RoomRole.MODERATOR -> {
                                 managedParticipant = device
                             }
                             else -> {
@@ -863,6 +959,26 @@ fun AppNavigation() {
                         triggerVibe()
                         saveRoomTrackToPersonalLibrary(rt, songObj)
                     },
+                    onRemoveRoomTrackFromLibrary = { rt, songObj ->
+                        triggerVibe()
+                        // Удаление из своего списка: трек снова считается кэшем и очистится при полном закрытии
+                        val targetId = rt?.id ?: songObj?.id
+                        val targetTitle = rt?.title ?: songObj?.title.orEmpty()
+                        if (targetId != null) {
+                            val updatedSaved = savedRemoteSongIds.filterNot { it == targetId }
+                            savedRemoteSongIds = updatedSaved
+                            FavoriteSongsStore.saveSavedRemoteIds(appContext, updatedSaved)
+                        }
+                        val libraryMatch = songObj ?: userLibrarySongs.firstOrNull {
+                            it.id == targetId ||
+                                SongDuplicateGuard.normalizeSongTitle(it.title) ==
+                                SongDuplicateGuard.normalizeSongTitle(targetTitle)
+                        }
+                        if (libraryMatch != null) {
+                            deleteSongEverywhere(libraryMatch)
+                        }
+                        extendedRoom.toastNotice = "Вы удалили музыку из своего списка"
+                    },
                     onToggleFavoriteSong = { favId ->
                         triggerVibe()
                         val wasFav = favId in favoriteSongIds
@@ -873,7 +989,15 @@ fun AppNavigation() {
                     onOpenChatClick = {
                         triggerVibe()
                         extendedRoom.openChat()
-                    }
+                        extendedRoom.clearChatAlert()
+                    },
+                    isSyncListeningEnabled = syncListening,
+                    onToggleSyncListening = {
+                        triggerVibe()
+                        toggleSyncListening()
+                    },
+                    onSearchExpandedChange = { expanded -> isRoomSearchOpen = expanded },
+                    autoDownloadRoomTracks = appSettings.autoDownloadRoomTracks
                 )
             },
             middleContent = { triggerVibe ->
@@ -916,12 +1040,7 @@ fun AppNavigation() {
                                 updateSettings(next)
                             },
                             onSelectSleepTimerMinutes = { mins ->
-                                sleepTimerRemainingSec = mins * 60
-                                globalBannerNotice = if (mins > 0) {
-                                    "Таймер сна включён на $mins мин."
-                                } else {
-                                    "Таймер сна выключен"
-                                }
+                                updateSettings(appSettings.copy(sleepTimerMinutes = mins))
                             },
                             onClearTempCacheClick = {
                                 coroutineScope.launch {
@@ -965,6 +1084,23 @@ fun AppNavigation() {
                     cleanupTemporaryUnsavedRoomSongs()
                 },
                 onDismiss = { showAdminSelfSettings = false }
+            )
+        }
+
+        // 2.5 Личные настройки участника (своя шестерёнка в кружочке — у каждого своя)
+        if (showPersonalSettings && activeRoomCode != null) {
+            SharyRoomPersonalSettingsDialog(
+                settings = appSettings.copy(syncListeningEnabled = syncListening),
+                isInActiveRoom = true,
+                onUpdateSettings = { next ->
+                    val syncChanged = next.syncListeningEnabled != syncListening
+                    updateSettings(next)
+                    if (syncChanged) {
+                        syncListening = next.syncListeningEnabled
+                        extendedRoom.setSyncListeningEnabled(next.syncListeningEnabled)
+                    }
+                },
+                onDismiss = { showPersonalSettings = false }
             )
         }
 

@@ -323,7 +323,7 @@ fun SharyProfileContent(
                     verticalAlignment = Alignment.Bottom,
                     modifier = Modifier.fillMaxSize()
                 ) { page ->
-                    val plateSong = songs[page]
+                    val plateSong = songs.getOrNull(page) ?: return@HorizontalPager
                     val plateMeta = metadataMap[plateSong.id]
                     val isCentered = pagerState.currentPage == page
                     val isCurrentlyPlaying = plateSong.id == currentSongId && isPlaying
@@ -390,6 +390,11 @@ private fun CenteredSongMetadataCard(
     val shape = RoundedCornerShape(12.dp)
     val dateFormatter = remember { SimpleDateFormat("dd.MM.yyyy, HH:mm", Locale.getDefault()) }
 
+    // Поле быстрого фильтра по названию внутри карточки: лупа + поле ввода + троеточие.
+    // Оно забирает место у длинного названия песни, которое теперь бежит строкой (маркиза), как в плашках снизу.
+    var filterQuery by remember { mutableStateOf("") }
+    val filterFocusManager = LocalFocusManager.current
+
     val durationMs = metadata?.durationMs?.takeIf { it > 0L } ?: song.durationMs
     val sizeBytes = metadata?.sizeBytes ?: 0L
     val sizeText = when {
@@ -405,19 +410,22 @@ private fun CenteredSongMetadataCard(
     }
 
     val formatUpper = (metadata?.extension ?: "audio").uppercase(Locale.ROOT)
-    val dateText = if ((metadata?.addedTimestampMs ?: 0L) > 0L) {
-        dateFormatter.format(Date(metadata!!.addedTimestampMs))
+    val addedAtMs = metadata?.addedTimestampMs ?: 0L
+    val dateText = if (addedAtMs > 0L) {
+        dateFormatter.format(Date(addedAtMs))
     } else {
         "—"
     }
 
+    val bitrateKbps = metadata?.bitrateKbps ?: 0
+    val sampleRateHz = metadata?.sampleRateHz ?: 0
     val streamDetails = buildString {
-        if ((metadata?.bitrateKbps ?: 0) > 0) {
-            append("${metadata!!.bitrateKbps} кбит/с")
+        if (bitrateKbps > 0) {
+            append("$bitrateKbps кбит/с")
         }
-        if ((metadata?.sampleRateHz ?: 0) > 0) {
+        if (sampleRateHz > 0) {
             if (isNotEmpty()) append(" • ")
-            val khz = metadata!!.sampleRateHz / 1000.0
+            val khz = sampleRateHz / 1000.0
             append(String.format(Locale.US, "%.1f кГц", khz))
         }
         if (isEmpty()) {
@@ -427,38 +435,120 @@ private fun CenteredSongMetadataCard(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxWidth(0.94f)
             .clip(shape)
             .background(surfaces.songRowFill)
             .border(SharyDimens.GlassBorderWidth, surfaces.songRowBorder, shape)
-            .padding(11.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(horizontal = 10.dp, vertical = 13.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = song.title,
-                color = surfaces.textPrimary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            // Название занимает лишь часть строки и бежит маркизой; справа — поле поиска с лупой и троеточием
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .height(19.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    RightToLeftFadingSongTitle(
+                        title = song.title,
+                        textColor = surfaces.textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(19.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "$songIndex / $totalSongs",
+                    color = surfaces.textSecondary,
+                    fontSize = 11.sp,
+                    maxLines = 1
+                )
+            }
+
             Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "$songIndex / $totalSongs",
-                color = surfaces.textSecondary,
-                fontSize = 11.sp
-            )
+
+            // Маленькое поле ввода песни: лупа слева, троеточие справа
+            Box(
+                modifier = Modifier
+                    .width(112.dp)
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(surfaces.fieldFill)
+                    .border(
+                        width = SharyDimens.GlassBorderWidth,
+                        color = surfaces.fieldBorder,
+                        shape = RoundedCornerShape(9.dp)
+                    )
+                    .padding(horizontal = 7.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SharySearchIcon(
+                        tint = surfaces.textSecondary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (filterQuery.isEmpty()) {
+                            Text(
+                                text = "Песня",
+                                color = surfaces.textSecondary.copy(alpha = 0.72f),
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Clip
+                            )
+                        }
+                        BasicTextField(
+                            value = filterQuery,
+                            onValueChange = { filterQuery = it.take(40) },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = surfaces.textPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            cursorBrush = SolidColor(surfaces.textPrimary),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = { filterFocusManager.clearFocus() }
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Box(
+                        modifier = Modifier.size(12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        SharyEllipsisIcon(
+                            tint = surfaces.textSecondary,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                }
+            }
         }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             MetadataMiniCell(
                 label = "Вес",
@@ -479,7 +569,7 @@ private fun CenteredSongMetadataCard(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             MetadataMiniCell(
                 label = "Дата добавления",
@@ -506,7 +596,7 @@ private fun MetadataMiniCell(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .background(surfaces.fieldFill)
-            .padding(horizontal = 8.dp, vertical = 5.dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
         Text(
             text = label,

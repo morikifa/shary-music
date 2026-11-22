@@ -82,6 +82,43 @@ object FavoriteSongsStore {
     }
 }
 
+// Очистка кэша треков комнаты, полученных из облака, но так и не добавленных в свою библиотеку.
+// Вызывается при полном закрытии приложения (смахивании вкладки): такие файлы считаются кэшем.
+object RoomCacheCleaner {
+
+    fun cleanupUnsavedRemoteSongs(context: Context, songs: List<Song>, savedRemoteIds: Set<String>): Int {
+        val roomCacheDir = File(context.applicationContext.filesDir, "room_tracks")
+        var deleted = 0
+
+        songs.forEach { song ->
+            val isCache = song.isRemote && song.id !in savedRemoteIds
+            if (!isCache) return@forEach
+
+            val path = song.uri.path ?: return@forEach
+            val file = File(path)
+            val insideRoomCache = file.absolutePath.startsWith(roomCacheDir.absolutePath)
+            if (insideRoomCache || file.name.startsWith("room_")) {
+                if (runCatching { file.exists() && file.delete() }.getOrDefault(false)) {
+                    deleted += 1
+                }
+            }
+        }
+
+        // Дополнительно подчищаем пустые/осиротевшие файлы самого каталога кэша комнаты
+        if (roomCacheDir.exists()) {
+            roomCacheDir.listFiles()?.forEach { child ->
+                if (child.isFile && child.name !in savedRemoteIds) {
+                    // Файл ещё не зарегистрирован в списке песен, но и не добавлен в библиотеку — это кэш
+                    if (runCatching { child.delete() }.getOrDefault(false)) {
+                        deleted += 1
+                    }
+                }
+            }
+        }
+        return deleted
+    }
+}
+
 // Защита от повторного добавления одной и той же песни (и через "+" в библиотеке, и через загрузку в комнате)
 object SongDuplicateGuard {
 

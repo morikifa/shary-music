@@ -72,26 +72,61 @@ fun rememberSongsMetadataMap(songs: List<Song>): Map<String, SongExtraMetadata> 
     val context = LocalContext.current.applicationContext
     val mapState = remember { mutableStateOf<Map<String, SongExtraMetadata>>(emptyMap()) }
 
-    LaunchedEffect(songs) {
+    // Стабильный ключ по составу списка: при простом пересоздании объекта списка с теми же песнями
+    // повторного чтения файлов (MediaMetadataRetriever) не происходит — это главная причина «тяжести»
+    // на больших библиотеках и старых устройствах.
+    val songsKey = remember(songs) {
+        buildString(songs.size * 8) {
+            for (song in songs) {
+                append(song.id)
+                append('|')
+                append(song.uri.toString().hashCode())
+                append(';')
+            }
+        }
+    }
+
+    LaunchedEffect(songsKey) {
         if (songs.isEmpty()) {
             mapState.value = emptyMap()
             return@LaunchedEffect
         }
-        val result = withContext(Dispatchers.IO) {
-            val loadedMap = LinkedHashMap<String, SongExtraMetadata>(songs.size)
-            for (song in songs) {
-                val cached = SongMetadataMemoryCache.get(song.id)
-                if (cached != null) {
-                    loadedMap[song.id] = cached
-                } else {
-                    val extracted = extractSongMetadata(context, song)
-                    SongMetadataMemoryCache.put(song.id, extracted)
-                    loadedMap[song.id] = extracted
-                }
+
+        // 1. Мгновенно показываем всё, что уже есть в памяти (без единого обращения к диску)
+        val previous = mapState.value
+        val readyNow = LinkedHashMap<String, SongExtraMetadata>(songs.size)
+        val pending = ArrayList<Song>(4)
+        for (song in songs) {
+            val known = SongMetadataMemoryCache.get(song.id) ?: previous[song.id]
+            if (known != null) {
+                readyNow[song.id] = known
+            } else {
+                pending.add(song)
             }
-            loadedMap
         }
-        mapState.value = result
+        if (readyNow.isNotEmpty()) {
+            mapState.value = readyNow
+        }
+        if (pending.isEmpty()) {
+            return@LaunchedEffect
+        }
+
+        // 2. Догружаем в фоне ТОЛЬКО новые треки и дополняем карту, не трогая уже показанные записи
+        val loaded = withContext(Dispatchers.IO) {
+            val additions = LinkedHashMap<String, SongExtraMetadata>(pending.size)
+            for (song in pending) {
+                val extracted = SongMetadataMemoryCache.get(song.id) ?: extractSongMetadata(context, song)
+                SongMetadataMemoryCache.put(song.id, extracted)
+                additions[song.id] = extracted
+            }
+            additions
+        }
+        if (loaded.isNotEmpty()) {
+            val merged = LinkedHashMap<String, SongExtraMetadata>(mapState.value.size + loaded.size)
+            merged.putAll(mapState.value)
+            merged.putAll(loaded)
+            mapState.value = merged
+        }
     }
 
     return mapState.value
