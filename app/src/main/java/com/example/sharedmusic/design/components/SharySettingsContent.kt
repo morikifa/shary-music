@@ -201,9 +201,9 @@ fun SharySettingsContent(
             // 5 вертикальных ползунков частот (-15 дБ .. +15 дБ)
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(top = 4.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 for (bandIndex in 0 until 5) {
@@ -503,11 +503,12 @@ private fun SettingsToggleRow(
         ) {
             icon()
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    color = surfaces.textPrimary,
+                RightToLeftFadingSongTitle(
+                    title = title,
+                    textColor = surfaces.textPrimary,
                     fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.fillMaxWidth().height(19.dp)
                 )
                 Text(
                     text = subtitle,
@@ -542,7 +543,7 @@ private fun MonochromeSwitch(
 
     Box(
         modifier = Modifier
-            .width(46.dp)
+            .width(42.dp)
             .height(26.dp)
             .comicShadow(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
             .background(trackColor)
@@ -587,13 +588,12 @@ private fun CompactOptionChip(
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = label,
-            color = if (selected) surfaces.onAccent else surfaces.textPrimary,
+        RightToLeftFadingSongTitle(
+            title = label,
+            textColor = if (selected) surfaces.onAccent else surfaces.textPrimary,
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            modifier = Modifier.fillMaxWidth().height(17.dp)
         )
     }
 }

@@ -56,6 +56,8 @@ fun SharyTopArea(
     activeRoomCode: String? = null,
     onLogoClick: () -> Unit = {},
     onSearchClick: () -> Unit = {},
+    showInfoButton: Boolean = false,
+    onInfoClick: () -> Unit = {},
     onExitRoomClick: () -> Unit = {},
     onCopyRoomCodeClick: () -> Unit = {},
     onShareRoomCodeClick: () -> Unit = {},
@@ -160,14 +162,21 @@ fun SharyTopArea(
                 )
 
                 TopBarActionButton(
-                    label = stringResource(R.string.action_search),
-                    isSelected = isSearchActive,
-                    onClick = onSearchClick
+                    label = if (showInfoButton) "О приложении" else stringResource(R.string.action_search),
+                    isSelected = if (showInfoButton) false else isSearchActive,
+                    onClick = if (showInfoButton) onInfoClick else onSearchClick
                 ) {
-                    SharySearchIcon(
-                        tint = surfaces.navIconSelected,
-                        modifier = Modifier.size(SharyDimens.TopBarIconSize)
-                    )
+                    if (showInfoButton) {
+                        SharyInfoCircleIcon(
+                            tint = surfaces.navIconSelected,
+                            modifier = Modifier.size(SharyDimens.TopBarIconSize)
+                        )
+                    } else {
+                        SharySearchIcon(
+                            tint = surfaces.navIconSelected,
+                            modifier = Modifier.size(SharyDimens.TopBarIconSize)
+                        )
+                    }
                 }
             }
         }

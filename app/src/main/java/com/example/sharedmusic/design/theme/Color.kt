@@ -145,7 +145,7 @@ val TrueDarkMilkBlackSurfacePalette = SharySurfacePalette(
     vibeRayGlow = SharyInkMuted,
     vibeMidSilk = SharyGraphite,
     vibeBrightCrest = SharyPaper,
-    comicShadow = SharyContour
+    comicShadow = SharyPaper
 )
 
 // 2. СЕРАЯ тема — «серая бумага»: фон #B7B5AF, панели #EAE8E2, карточки #F5F2EA,

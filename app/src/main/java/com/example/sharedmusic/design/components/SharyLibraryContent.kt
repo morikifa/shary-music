@@ -117,7 +117,17 @@ fun SharyLibraryContent(
     val setSortMode: (SongSortMode) -> Unit = { mode -> sortModeName = mode.name }
 
     // Защита от повторяющихся ID: LazyColumn с одинаковыми ключами выбрасывает IllegalArgumentException
-    val uniqueSongs = remember(songs) { songs.distinctBy { it.id } }
+    val uniqueSongs = remember(songs) {
+        songs.distinctBy { song -> if (song.id.isNotBlank()) "id:${song.id}" else "uri:${song.uri}" }
+    }
+    val safeRecentSearches = remember(recentSearches) {
+        recentSearches.asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase(Locale.ROOT) }
+            .take(MAX_RECENT_SEARCH_ENTRIES)
+            .toList()
+    }
 
     val metadataMap = rememberSongsMetadataMap(uniqueSongs)
 
@@ -208,9 +218,9 @@ fun SharyLibraryContent(
         }
 
         // Недавние поиски «кирпичиками» (до 12 слов, размер равен слову + крестик)
-        if (isSearchActive && searchQuery.isEmpty() && recentSearches.isNotEmpty()) {
+        if (isSearchActive && searchQuery.isEmpty() && safeRecentSearches.isNotEmpty()) {
             RecentSearchesSection(
-                entries = recentSearches.take(MAX_RECENT_SEARCH_ENTRIES),
+                entries = safeRecentSearches,
                 onEntryClick = onSelectRecentSearch,
                 onRemoveEntry = onRemoveRecentSearch,
                 onClearAll = onClearRecentSearches
@@ -248,7 +258,7 @@ fun SharyLibraryContent(
             ) {
                 items(
                     items = displayedSongs,
-                    key = { song -> song.id }
+                    key = { song -> song.id.ifBlank { song.uri.toString() } }
                 ) { song ->
                     SharySongRow(
                         song = song,
@@ -791,13 +801,12 @@ private fun SharySongRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.Center
         ) {
-            Text(
-                text = song.title,
-                color = surfaces.textPrimary,
+            RightToLeftFadingSongTitle(
+                title = song.title,
+                textColor = surfaces.textPrimary,
                 fontSize = 14.sp,
                 fontWeight = if (isCurrentSong) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                modifier = Modifier.fillMaxWidth().height(20.dp)
             )
             Spacer(modifier = Modifier.height(3.dp))
             Text(
@@ -897,8 +906,8 @@ private fun applySortAndFormatFilter(
         // Сначала новые (по дате добавления) — базовый порядок списка
         SongSortMode.DATE_DESC -> list.sortedByDescending { metadataMap[it.id]?.addedTimestampMs ?: 0L }
         SongSortMode.DATE_ASC -> list.sortedBy { metadataMap[it.id]?.addedTimestampMs ?: 0L }
-        SongSortMode.SIZE_DESC -> list.sortedByDescending { metadataMap[it.id]?.sizeBytes ?: 0L }
-        SongSortMode.SIZE_ASC -> list.sortedBy { metadataMap[it.id]?.sizeBytes ?: 0L }
+        SongSortMode.TITLE_ASC -> list.sortedWith { first, second -> compareSharySongTitles(first.title, second.title) }
+        SongSortMode.TITLE_DESC -> list.sortedWith { first, second -> compareSharySongTitles(second.title, first.title) }
     }
 }
 

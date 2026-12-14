@@ -52,7 +52,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sharedmusic.design.theme.SharyComic
-import com.example.sharedmusic.design.theme.SharyContour
 import com.example.sharedmusic.design.theme.SharyFontFamily
 import com.example.sharedmusic.design.theme.SharyThemeTokens
 import com.example.sharedmusic.design.theme.SharyText
@@ -64,10 +63,11 @@ import com.example.sharedmusic.design.theme.SharyText
 
 // Жёсткая «падающая» комикс-тень: контур формы дублируется со смещением вниз-вправо.
 // Использует outline самой формы, поэтому одинаково работает для скруглений, кругов и вырезов.
+@Composable
 fun Modifier.comicShadow(
     shape: Shape,
     offset: Dp = SharyComic.ShadowOffset,
-    color: Color = SharyContour
+    color: Color = SharyThemeTokens.surfaces.comicShadow
 ): Modifier {
     return this.drawWithCache {
         val shift = offset.toPx()

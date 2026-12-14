@@ -110,21 +110,6 @@ fun SharyRoomPersonalSettingsDialog(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(2.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .comicShadow(shape).clip(shape)
-                        .background(surfaces.fieldFill)
-                        .padding(horizontal = 11.dp, vertical = 9.dp)
-                ) {
-                    Text(
-                        text = "Песни, полученные из комнаты, но не добавленные в свою библиотеку, " +
-                            "считаются кэшем и очищаются при полном закрытии приложения.",
-                        color = surfaces.textSecondary,
-                        fontSize = 11.sp
-                    )
-                }
             }
         },
         confirmButton = {

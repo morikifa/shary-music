@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -104,6 +105,20 @@ fun SharyProfileContent(
         initialPage = 0,
         pageCount = { songs.size.coerceAtLeast(1) }
     )
+    var profileSongQuery by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(profileSongQuery, songs) {
+        val query = profileSongQuery.trim()
+        if (query.isNotEmpty() && songs.isNotEmpty()) {
+            val exactMatch = songs.indexOfFirst { it.title.equals(query, ignoreCase = true) }
+            val matchingPage = if (exactMatch >= 0) exactMatch else songs.indexOfFirst {
+                it.title.contains(query, ignoreCase = true)
+            }
+            if (matchingPage >= 0 && matchingPage != pagerState.currentPage) {
+                pagerState.animateScrollToPage(matchingPage)
+            }
+        }
+    }
 
     // Если после удаления песни индекс вышел за пределы, плавно корректируем страницу
     LaunchedEffect(songs.size) {
@@ -296,13 +311,18 @@ fun SharyProfileContent(
                 }
             }
 
+            // Небольшой дыхательный отступ перед подробной карточкой; она подходит ближе к слайдеру.
+            if (centeredSong != null) Spacer(modifier = Modifier.height(6.dp))
+
             // 3. ИНСПЕКТОР ОТЦЕНТРОВАННОЙ ПЕСНИ (показывает все свойства файла при пролистывании нижнего слайдера)
             if (centeredSong != null) {
                 CenteredSongMetadataCard(
                     song = centeredSong,
                     metadata = centeredMeta,
-                    songIndex = pagerState.currentPage + 1,
-                    totalSongs = songs.size
+                    songIndex = pagerState.currentPage.coerceIn(0, songs.lastIndex) + 1,
+                    totalSongs = songs.size,
+                    filterQuery = profileSongQuery,
+                    onFilterQueryChange = { profileSongQuery = it }
                 )
             }
         }
@@ -320,7 +340,7 @@ fun SharyProfileContent(
 
                 HorizontalPager(
                     state = pagerState,
-                    contentPadding = PaddingValues(horizontal = sidePadding),
+                    contentPadding = PaddingValues(horizontal = sidePadding + SharyComic.ShadowOffset),
                     pageSize = PageSize.Fixed(plateSize),
                     pageSpacing = 14.dp,
                     verticalAlignment = Alignment.Bottom,
@@ -359,7 +379,6 @@ fun SharyProfileContent(
                                 val scale = 1.0f - 0.11f * dist
                                 scaleX = scale
                                 scaleY = scale
-                                alpha = 1.0f - 0.20f * dist
                             }
                     )
                 }
@@ -387,15 +406,15 @@ private fun CenteredSongMetadataCard(
     song: Song,
     metadata: SongExtraMetadata?,
     songIndex: Int,
-    totalSongs: Int
+    totalSongs: Int,
+    filterQuery: String,
+    onFilterQueryChange: (String) -> Unit
 ) {
     val surfaces = SharyThemeTokens.surfaces
     val shape = RoundedCornerShape(18.dp)
     val dateFormatter = remember { SimpleDateFormat("dd.MM.yyyy, HH:mm", Locale.getDefault()) }
 
-    // Поле быстрого фильтра по названию внутри карточки: лупа + поле ввода + троеточие.
-    // Оно забирает место у длинного названия песни, которое теперь бежит строкой (маркиза), как в плашках снизу.
-    var filterQuery by remember { mutableStateOf("") }
+    // Поле поиска привязано к pager-state и выбирает совпавшую песню.
     val filterFocusManager = LocalFocusManager.current
 
     val durationMs = metadata?.durationMs?.takeIf { it > 0L } ?: song.durationMs
@@ -438,12 +457,13 @@ private fun CenteredSongMetadataCard(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth(0.94f)
+            .align(Alignment.CenterHorizontally)
+            .fillMaxWidth(0.98f)
             .comicShadow(shape).clip(shape)
             .background(surfaces.songRowFill)
             .border(SharyDimens.GlassBorderWidth, surfaces.songRowBorder, shape)
-            .padding(horizontal = 10.dp, vertical = 13.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+            .padding(horizontal = 12.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -520,7 +540,7 @@ private fun CenteredSongMetadataCard(
                         }
                         BasicTextField(
                             value = filterQuery,
-                            onValueChange = { filterQuery = it.take(40) },
+                            onValueChange = { onFilterQueryChange(it.take(40)) },
                             singleLine = true,
                             textStyle = TextStyle(
                                 fontFamily = SharyFontFamily,
@@ -602,20 +622,18 @@ private fun MetadataMiniCell(
             .background(surfaces.fieldFill)
             .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
-        Text(
-            text = label,
-            color = surfaces.textSecondary,
+        RightToLeftFadingSongTitle(
+            title = label,
+            textColor = surfaces.textSecondary,
             fontSize = 10.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            modifier = Modifier.fillMaxWidth().height(14.dp)
         )
-        Text(
-            text = value,
-            color = surfaces.textPrimary,
+        RightToLeftFadingSongTitle(
+            title = value,
+            textColor = surfaces.textPrimary,
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            modifier = Modifier.fillMaxWidth().height(15.dp)
         )
     }
 }

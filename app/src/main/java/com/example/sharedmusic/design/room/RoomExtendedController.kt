@@ -397,6 +397,33 @@ class RoomExtendedController(
             }
     }
 
+    // Разрешение участникам добавлять собственные песни отдельно от права управлять воспроизведением.
+    fun updateParticipantsCanUploadSongs(enabled: Boolean) {
+        val code = roomController.currentRoomCode ?: return
+        if (roomController.myRole != RoomRole.ADMIN) {
+            toastNotice = "Изменить разрешение может только главный админ"
+            return
+        }
+        roomController.participantsCanUploadSongs = enabled
+        roomController.database
+            .child("rooms")
+            .child(code)
+            .child("info")
+            .child("participantsCanUploadSongs")
+            .setValue(enabled)
+            .addOnSuccessListener {
+                toastNotice = if (enabled) {
+                    "Участникам разрешено добавлять песни"
+                } else {
+                    "Добавлять песни могут только админы"
+                }
+            }
+            .addOnFailureListener {
+                roomController.participantsCanUploadSongs = !enabled
+                toastNotice = "Не удалось сохранить настройку загрузки песен"
+            }
+    }
+
     // Полное удаление всей комнаты (доступно ТОЛЬКО главному админу)
     fun deleteEntireRoom(onAfterLeave: () -> Unit = {}) {
         val code = roomController.currentRoomCode ?: return

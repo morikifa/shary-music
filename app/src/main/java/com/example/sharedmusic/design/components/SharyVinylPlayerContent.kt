@@ -336,7 +336,7 @@ fun SharyVinylPlayerContent(
 
                 HorizontalPager(
                     state = pagerState,
-                    contentPadding = PaddingValues(horizontal = sidePadding),
+                    contentPadding = PaddingValues(horizontal = sidePadding + SharyComic.ShadowOffset),
                     pageSize = PageSize.Fixed(plateSize),
                     pageSpacing = 14.dp,
                     verticalAlignment = Alignment.Bottom,
@@ -377,7 +377,6 @@ fun SharyVinylPlayerContent(
                                 val scale = 1.0f - 0.11f * dist
                                 scaleX = scale
                                 scaleY = scale
-                                alpha = 1.0f - 0.20f * dist
                             }
                     )
                 }
@@ -564,12 +563,13 @@ private fun SharySpinningVinylDisc(
     }
 
     val discColor = surfaces.vinylDiscSurface
-    val grooveColor = surfaces.vinylGrooveStroke
+    val grooveColor = surfaces.textPrimary.copy(alpha = 0.82f)
     val glowColor = surfaces.playerCenterGlow
     val accentColor = surfaces.playerAccent
 
     Box(
         modifier = modifier
+            .comicShadow(CircleShape, SharyComic.ShadowOffset, surfaces.comicShadow)
             .pointerInput(songId) {
                 val twoPi = (2.0 * PI).toFloat()
                 val radToDeg = (180.0 / PI).toFloat()
@@ -727,7 +727,8 @@ private fun SharySpinningVinylDisc(
                         center = Offset(cx, cy)
                     )
                 }
-            },
+            }
+            .border(SharyComic.ContourHero, surfaces.textPrimary, CircleShape),
         contentAlignment = Alignment.Center
     ) {
         Box(

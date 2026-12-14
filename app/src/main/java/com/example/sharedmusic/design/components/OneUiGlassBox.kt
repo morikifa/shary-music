@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.example.sharedmusic.design.theme.SharyComic
-import com.example.sharedmusic.design.theme.SharyContour
 import com.example.sharedmusic.design.theme.SharyDimens
 import kotlin.math.max
 
@@ -57,11 +56,12 @@ fun OneUiGlassBox(
     contentPadding: PaddingValues = PaddingValues(SharyDimens.PanelInnerPadding),
     content: @Composable BoxScope.() -> Unit = {}
 ) {
+    val surfaces = SharyThemeTokens.surfaces
     Box(
         modifier = modifier
-            .comicShadow(shape = shape, offset = SharyComic.ShadowOffset, color = SharyContour)
+            .comicShadow(shape = shape, offset = SharyComic.ShadowOffset, color = surfaces.comicShadow)
             .clip(shape)
-            .background(fillColor)
+            .background(fillColor.copy(alpha = 0.88f))
             .border(
                 width = SharyComic.ContourBold,
                 color = borderColor,

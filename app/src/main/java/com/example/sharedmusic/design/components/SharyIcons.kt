@@ -41,12 +41,12 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Режимы сортировки песен в строке поиска: остались только по дате добавления (по умолчанию) и по весу файла
+// Дата добавления и алфавитное название (цифры идут перед буквами).
 enum class SongSortMode(val labelResId: Int) {
     DATE_DESC(R.string.action_sort_date_desc),
     DATE_ASC(R.string.action_sort_date_asc),
-    SIZE_DESC(R.string.action_sort_size_desc),
-    SIZE_ASC(R.string.action_sort_size_asc);
+    TITLE_ASC(R.string.action_sort_title_asc),
+    TITLE_DESC(R.string.action_sort_title_desc);
 
     fun next(): SongSortMode {
         val all = entries
@@ -344,6 +344,31 @@ fun SharySearchIcon(
 
 // Стрелка вниз ("⌄") для правого верхнего уголка сворачивания плеера обратно к списку песен
 @Composable
+fun SharyInfoCircleIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(SharyDimens.TopBarIconSize)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val stroke = 2f * u
+        drawCircle(
+            color = tint,
+            radius = 10f * u,
+            center = Offset(12f * u, 12f * u),
+            style = Stroke(width = stroke)
+        )
+        drawCircle(color = tint, radius = 1.1f * u, center = Offset(12f * u, 7.2f * u))
+        drawLine(
+            color = tint,
+            start = Offset(12f * u, 10.4f * u),
+            end = Offset(12f * u, 17f * u),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+@Composable
 fun SharyChevronDownIcon(
     tint: Color,
     modifier: Modifier = Modifier
@@ -436,32 +461,55 @@ fun SharySortModeIcon(
                 )
             }
 
-            SongSortMode.SIZE_DESC, SongSortMode.SIZE_ASC -> {
-                // Значок веса файла (гирька/диск) слева + стрелка ↑/↓ справа
-                drawRoundRect(
-                    color = tint,
-                    topLeft = Offset(3.0f * u, 9.6f * u),
-                    size = Size(8.8f * u, 9.2f * u),
-                    cornerRadius = CornerRadius(2.0f * u, 2.0f * u),
-                    style = stroke
-                )
-                drawCircle(
-                    color = tint,
-                    radius = 2.0f * u,
-                    center = Offset(7.4f * u, 7.2f * u),
-                    style = stroke
-                )
+            SongSortMode.TITLE_ASC, SongSortMode.TITLE_DESC -> {
+                // Три «строки» списка слева + стрелка направления.
+                drawLine(tint, Offset(3f * u, 7f * u), Offset(11f * u, 7f * u), 1.8f * u, StrokeCap.Round)
+                drawLine(tint, Offset(3f * u, 12f * u), Offset(9f * u, 12f * u), 1.8f * u, StrokeCap.Round)
+                drawLine(tint, Offset(3f * u, 17f * u), Offset(7f * u, 17f * u), 1.8f * u, StrokeCap.Round)
                 drawVerticalArrow(
                     x = 17.8f * u,
                     topY = 5.0f * u,
                     bottomY = 19.0f * u,
-                    pointUp = mode == SongSortMode.SIZE_ASC,
+                    pointUp = mode == SongSortMode.TITLE_ASC,
                     u = u,
                     tint = tint
                 )
             }
         }
     }
+}
+
+private val sharyTitleCollator = java.text.Collator.getInstance(java.util.Locale.getDefault()).apply {
+    strength = java.text.Collator.PRIMARY
+}
+
+internal fun compareSharySongTitles(first: String, second: String): Int {
+    var left = 0
+    var right = 0
+    while (left < first.length && right < second.length) {
+        val a = first[left]
+        val b = second[right]
+        if (a.isDigit() && b.isDigit()) {
+            var leftEnd = left
+            var rightEnd = right
+            while (leftEnd < first.length && first[leftEnd].isDigit()) leftEnd++
+            while (rightEnd < second.length && second[rightEnd].isDigit()) rightEnd++
+            val leftDigits = first.substring(left, leftEnd).trimStart('0').ifEmpty { "0" }
+            val rightDigits = second.substring(right, rightEnd).trimStart('0').ifEmpty { "0" }
+            val numericCompare = leftDigits.length.compareTo(rightDigits.length).takeIf { it != 0 }
+                ?: leftDigits.compareTo(rightDigits)
+            if (numericCompare != 0) return numericCompare
+            left = leftEnd
+            right = rightEnd
+            continue
+        }
+        if (a.isDigit() != b.isDigit()) return if (a.isDigit()) -1 else 1
+        val charCompare = sharyTitleCollator.compare(a.toString(), b.toString())
+        if (charCompare != 0) return charCompare
+        left++
+        right++
+    }
+    return (first.length - left).compareTo(second.length - right)
 }
 
 private fun DrawScope.drawVerticalArrow(

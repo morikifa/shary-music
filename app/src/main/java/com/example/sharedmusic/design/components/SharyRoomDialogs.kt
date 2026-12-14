@@ -580,6 +580,31 @@ fun SharyAdminSelfSettingsDialog(
                 )
             }
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Участники могут загружать свои песни",
+                        color = surfaces.textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "По умолчанию выключено; управление плеером остаётся у админов",
+                        color = surfaces.textSecondary,
+                        fontSize = 10.sp
+                    )
+                }
+                SharyMiniSwitch(
+                    checked = room.participantsCanUploadSongs,
+                    onCheckedChange = { enabled ->
+                        extendedRoom.updateParticipantsCanUploadSongs(enabled)
+                    }
+                )
+            }
+
             // 3. Удаление всей комнаты
             if (!confirmDeleteRoom) {
                 MonochromeActionPill(

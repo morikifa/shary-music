@@ -77,6 +77,9 @@ class RoomController(context: Context) {
     var permissionMode by mutableStateOf(RoomPermissionMode.OPEN)
         internal set
 
+    var participantsCanUploadSongs by mutableStateOf(false)
+        internal set
+
     var myRole by mutableStateOf(RoomRole.MEMBER)
         internal set
 
@@ -148,7 +151,7 @@ class RoomController(context: Context) {
     fun createRoom(
         maxCapacity: Int = DEFAULT_CAPACITY,
         password: String = "",
-        permissionMode: RoomPermissionMode = RoomPermissionMode.OPEN
+        permissionMode: RoomPermissionMode = RoomPermissionMode.ADMIN_ONLY
     ) {
         if (isBusy || currentRoomCode != null) return
 
@@ -265,7 +268,7 @@ class RoomController(context: Context) {
         if (currentRoomCode == null) return false
         return when (permissionMode) {
             RoomPermissionMode.OPEN -> true
-            RoomPermissionMode.ADMIN_ONLY -> myRole.canModerate()
+            RoomPermissionMode.ADMIN_ONLY -> myRole.canModerate() || participantsCanUploadSongs
         }
     }
 
@@ -387,6 +390,7 @@ class RoomController(context: Context) {
         currentRoomCode = null
         roomCapacity = 0
         permissionMode = RoomPermissionMode.OPEN
+        participantsCanUploadSongs = false
         myRole = RoomRole.MEMBER
         adminUid = null
         roomHasPassword = false
@@ -510,6 +514,7 @@ class RoomController(context: Context) {
                     "createdAt" to System.currentTimeMillis(),
                     "maxCapacity" to maxCapacity,
                     "permissionMode" to permissionMode.name.lowercase(),
+                    "participantsCanUploadSongs" to false,
                     "adminUid" to uid
                 )
                 if (passwordHash.isNotBlank()) {
@@ -588,6 +593,7 @@ class RoomController(context: Context) {
                             currentRoomCode = code
                             roomCapacity = maxCapacity
                             this.permissionMode = permissionMode
+                            this.participantsCanUploadSongs = false
                             this.myRole = finalRole
                             this.adminUid = adminUidValue
                             this.roomHasPassword = hasPassword
@@ -823,6 +829,8 @@ class RoomController(context: Context) {
                         snapshot.child("permissionMode")
                             .getValue(String::class.java)
                     )
+                    participantsCanUploadSongs = snapshot.child("participantsCanUploadSongs")
+                        .getValue(Boolean::class.java) ?: false
                     adminUid = snapshot.child("adminUid")
                         .getValue(String::class.java)
                     val hash = snapshot.child("passwordHash")
