@@ -211,7 +211,7 @@ fun SharyBottomArea(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .size(addButtonSize)
-                    .comicShadow(shape = CircleShape, offset = centerShadowBy, color = surfaces.comicShadow)
+                    .comicShadow(shape = CircleShape, offset = centerShadowBy.value, color = surfaces.comicShadow)
                     .graphicsLayer {
                         val s = centerScaleState.value
                         scaleX = s
