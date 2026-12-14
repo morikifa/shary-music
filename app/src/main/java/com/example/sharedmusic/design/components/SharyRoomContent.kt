@@ -3,6 +3,7 @@ package com.example.sharedmusic.design.components
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -111,8 +112,9 @@ import com.example.sharedmusic.R
 import com.example.sharedmusic.design.navigation.LocalUserProfile
 import com.example.sharedmusic.design.navigation.SongDuplicateGuard
 import com.example.sharedmusic.design.room.RoomExtendedController
+import com.example.sharedmusic.design.theme.SharyComic
 import com.example.sharedmusic.design.theme.SharyDimens
-import com.example.sharedmusic.design.theme.SharyMilk
+import com.example.sharedmusic.design.theme.SharyFontFamily
 import com.example.sharedmusic.design.theme.SharyThemeTokens
 import com.example.sharedmusic.logic.core.FirebaseConfig
 import com.example.sharedmusic.logic.model.RoomDevice
@@ -285,7 +287,7 @@ fun SharyRoomParticipantsStrip(
                                 .size(SharyDimens.RoomParticipantBadgeSize)
                                 .clip(CircleShape)
                                 .background(surfaces.playerAccent)
-                                .border(1.dp, surfaces.onAccent.copy(alpha = 0.32f), CircleShape)
+                                .border(SharyComic.ContourThin, surfaces.onAccent.copy(alpha = 0.32f), CircleShape)
                                 .clickable { onParticipantAvatarClick(device) },
                             contentAlignment = Alignment.Center
                         ) {
@@ -305,7 +307,7 @@ fun SharyRoomParticipantsStrip(
                                     if (canKick) surfaces.playerAccent
                                     else surfaces.playerAccent.copy(alpha = 0.55f)
                                 )
-                                .border(1.dp, surfaces.onAccent.copy(alpha = 0.26f), CircleShape)
+                                .border(SharyComic.ContourThin, surfaces.onAccent.copy(alpha = 0.26f), CircleShape)
                                 .clickable { onParticipantKickBadgeClick(device) },
                             contentAlignment = Alignment.Center
                         ) {
@@ -377,6 +379,7 @@ fun SharyRoomMiddleContent(
     isSyncListeningEnabled: Boolean = true,
     onToggleSyncListening: () -> Unit = {},
     onSearchExpandedChange: (Boolean) -> Unit = {},
+    forceSearchClosed: Boolean = false,
     autoDownloadRoomTracks: Boolean = true,
     modifier: Modifier = Modifier
 ) {
@@ -418,6 +421,7 @@ fun SharyRoomMiddleContent(
                     isSyncListeningEnabled = isSyncListeningEnabled,
                     onToggleSyncListening = onToggleSyncListening,
                     onSearchExpandedChange = onSearchExpandedChange,
+                    forceSearchClosed = forceSearchClosed,
                     autoDownloadRoomTracks = autoDownloadRoomTracks
                 )
             }
@@ -435,9 +439,9 @@ fun SharyRoomMiddleContent(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(horizontal = 16.dp, vertical = 10.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(surfaces.dialogFill)
-                    .border(1.dp, surfaces.dialogBorder, RoundedCornerShape(10.dp))
+                    .border(SharyComic.ContourThin, surfaces.dialogBorder, RoundedCornerShape(12.dp))
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) {
                 Text(
@@ -515,7 +519,7 @@ private fun SharyRoomLobbyView(
                 text = "Совместное прослушивание",
                 color = surfaces.textPrimary,
                 fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Bold
             )
 
             AnimatedVisibility(
@@ -526,9 +530,9 @@ private fun SharyRoomLobbyView(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(18.dp))
                         .background(surfaces.songRowFill)
-                        .border(1.dp, surfaces.songRowBorder, RoundedCornerShape(12.dp))
+                        .border(SharyComic.ContourThin, surfaces.songRowBorder, RoundedCornerShape(18.dp))
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -562,7 +566,7 @@ private fun SharyRoomLobbyView(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "Комната создаётся в режиме админа: музыку отправляют и включают админ и подадмины",
+                            text = "Изначально музыкой могут управлять только админы",
                             color = surfaces.textSecondary,
                             fontSize = 11.sp
                         )
@@ -583,9 +587,9 @@ private fun SharyRoomLobbyView(
                         scaleX = s
                         scaleY = s
                     }
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .background(surfaces.playerAccent)
-                    .border(1.dp, surfaces.textPrimary.copy(alpha = 0.24f), RoundedCornerShape(14.dp))
+                    .border(SharyComic.ContourThin, surfaces.textPrimary.copy(alpha = 0.24f), RoundedCornerShape(18.dp))
                     .clickable(
                         interactionSource = createInteraction,
                         indication = null
@@ -613,7 +617,7 @@ private fun SharyRoomLobbyView(
                     text = "Создать комнату",
                     color = surfaces.onAccent,
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
@@ -717,7 +721,7 @@ private fun SharyRoomLobbyView(
                         else surfaces.songRowFill
                     )
                     .border(
-                        width = 1.dp,
+                        width = SharyComic.ContourThin,
                         color = if (canJoin) surfaces.textPrimary.copy(alpha = 0.28f) else surfaces.songRowBorder,
                         shape = RoundedCornerShape(24.dp)
                     )
@@ -743,7 +747,7 @@ private fun SharyRoomLobbyView(
                     text = "Войти в комнату",
                     color = contentTint,
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
@@ -763,14 +767,14 @@ private fun MonochromeTextField(
     onImeAction: () -> Unit = {}
 ) {
     val surfaces = SharyThemeTokens.surfaces
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(12.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(44.dp)
-            .clip(shape)
+            .comicShadow(shape).clip(shape)
             .background(surfaces.fieldFill)
-            .border(1.dp, surfaces.fieldBorder, shape)
+            .border(SharyComic.ContourThin, surfaces.fieldBorder, shape)
             .padding(start = 14.dp, end = if (isPasswordField) 6.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -797,6 +801,7 @@ private fun MonochromeTextField(
                     VisualTransformation.None
                 },
                 textStyle = TextStyle(
+                    fontFamily = SharyFontFamily,
                     color = surfaces.textPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium
@@ -866,11 +871,11 @@ private fun SharyActiveRoomPlayerView(
     isSyncListeningEnabled: Boolean,
     onToggleSyncListening: () -> Unit,
     onSearchExpandedChange: (Boolean) -> Unit,
+    forceSearchClosed: Boolean = false,
     autoDownloadRoomTracks: Boolean = true
 ) {
     val surfaces = SharyThemeTokens.surfaces
     val coroutineScope = rememberCoroutineScope()
-
     // Поиск по музыке внутри комнаты: среднее окно переворачивается (пластинка «ложится» вниз),
     // сверху строка поиска, а названия песен уходят в горизонтальный слайдер.
     // Настройка автозагрузки: когда включена, полученные из комнаты песни автоматически
@@ -885,12 +890,17 @@ private fun SharyActiveRoomPlayerView(
     val roomSortMode = remember(roomSortModeName) {
         SongSortMode.entries.firstOrNull { it.name == roomSortModeName } ?: SongSortMode.Default
     }
-    // Перемешивание порядка песен в слайдере поиска
-    var isRoomShuffleOn by rememberSaveable { mutableStateOf(false) }
-    var roomShuffleSeed by rememberSaveable { mutableIntStateOf(0) }
+    val searchTransition by animateFloatAsState(
+        targetValue = if (isRoomSearchOpen) 1f else 0f,
+        animationSpec = tween(durationMillis = 260),
+        label = "roomSearchTransition"
+    )
 
     LaunchedEffect(isRoomSearchOpen) {
         onSearchExpandedChange(isRoomSearchOpen)
+    }
+    LaunchedEffect(forceSearchClosed) {
+        if (forceSearchClosed) isRoomSearchOpen = false
     }
 
     // Локальное состояние «моя библиотека → комната»: по нему видно, какие карточки уже на сервере
@@ -1089,7 +1099,7 @@ private fun SharyActiveRoomPlayerView(
     LaunchedEffect(pagerState, plateItems) {
         snapshotFlow { pagerState.settledPage }.collect { page ->
             if (programmaticScrollCount == 0 && page in plateItems.indices) {
-                browsedPlateId = plateItems[page].id
+                browsedPlateId = plateItems.getOrNull(page)?.id ?: return@collect
             }
         }
     }
@@ -1101,8 +1111,6 @@ private fun SharyActiveRoomPlayerView(
         plateItems,
         roomSearchQuery,
         roomSortModeName,
-        isRoomShuffleOn,
-        roomShuffleSeed,
         metadataMap
     ) {
         val q = roomSearchQuery.trim()
@@ -1118,14 +1126,14 @@ private fun SharyActiveRoomPlayerView(
             SongSortMode.DATE_ASC -> filtered.sortedBy {
                 metadataMap[it.localSong?.id]?.addedTimestampMs ?: 0L
             }
-            SongSortMode.SIZE_DESC -> filtered.sortedByDescending {
-                metadataMap[it.localSong?.id]?.sizeBytes ?: 0L
+            SongSortMode.TITLE_ASC -> filtered.sortedWith { first, second ->
+                compareSharySongTitles(first.title, second.title)
             }
-            SongSortMode.SIZE_ASC -> filtered.sortedBy {
-                metadataMap[it.localSong?.id]?.sizeBytes ?: 0L
+            SongSortMode.TITLE_DESC -> filtered.sortedWith { first, second ->
+                compareSharySongTitles(second.title, first.title)
             }
         }
-        if (isRoomShuffleOn) sorted.shuffled() else sorted
+        sorted
     }
 
     val roomSearchPagerState = rememberPagerState(
@@ -1143,14 +1151,8 @@ private fun SharyActiveRoomPlayerView(
                     query = roomSearchQuery,
                     onQueryChange = { roomSearchQuery = it },
                     onClose = { isRoomSearchOpen = false },
-                    resultCount = searchFilteredItems.size,
                     sortMode = roomSortMode,
-                    onCycleSortMode = { roomSortModeName = roomSortMode.nextSafe().name },
-                    isShuffleOn = isRoomShuffleOn,
-                    onToggleShuffle = {
-                        isRoomShuffleOn = !isRoomShuffleOn
-                        if (isRoomShuffleOn) roomShuffleSeed += 1
-                    }
+                    onSelectSortMode = { roomSortModeName = it.name }
                 )
             } else if (!isRoomSearchOpen) {
                 // 1. ШАПКА С НАЗВАНИЕМ И ТАЙМЛАЙНАМИ
@@ -1226,12 +1228,11 @@ private fun SharyActiveRoomPlayerView(
 
                     if (connectionManager.isBusy && connectionManager.progressText.isNotBlank()) {
                         Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = connectionManager.progressText,
-                            color = surfaces.textSecondary,
+                        RightToLeftFadingSongTitle(
+                            title = connectionManager.progressText,
+                            textColor = surfaces.textSecondary,
                             fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            modifier = Modifier.fillMaxWidth().height(15.dp)
                         )
                     }
                 }
@@ -1259,7 +1260,7 @@ private fun SharyActiveRoomPlayerView(
                         val plateSize = SharyDimens.PlayerMiniPlateSize
                         HorizontalPager(
                             state = roomSearchPagerState,
-                            contentPadding = PaddingValues(horizontal = 26.dp),
+                            contentPadding = PaddingValues(horizontal = 26.dp + SharyComic.ShadowOffset),
                             pageSize = PageSize.Fixed(plateSize),
                             pageSpacing = 12.dp,
                             verticalAlignment = Alignment.CenterVertically,
@@ -1282,7 +1283,7 @@ private fun SharyActiveRoomPlayerView(
                                             onShareSongToRoom(item.localSong)
                                         }
                                         else -> extendedRoom.toastNotice =
-                                            "Отправлять и включать музыку могут только админы"
+                                            "Отправлять свои песни в комнату могут только админы"
                                     }
                                 }
                             )
@@ -1316,14 +1317,12 @@ private fun SharyActiveRoomPlayerView(
                             },
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        Text(
-                            text = headerTitle,
-                            color = surfaces.textPrimary,
+                        RightToLeftFadingSongTitle(
+                            title = headerTitle,
+                            textColor = surfaces.textPrimary,
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Clip
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.fillMaxWidth().height(19.dp)
                         )
                     }
                     Spacer(modifier = Modifier.height(2.dp))
@@ -1370,7 +1369,7 @@ private fun SharyActiveRoomPlayerView(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(if (isRoomSearchOpen) 0.74f else 1f)
+                    .weight(1f - 0.14f * searchTransition)
                     .clipToBounds()
             ) {
                 val density = LocalDensity.current
@@ -1387,22 +1386,15 @@ private fun SharyActiveRoomPlayerView(
 
                 // В обычном режиме пластинка прижата влево («половина»), в режиме поиска —
                 // ложится вниз окна по центру и слегка уменьшается под размеры окна.
-                val searchDiscRadiusPx = if (isRoomSearchOpen) {
-                    min(discRadiusPx, stageW * 0.42f)
-                } else {
-                    discRadiusPx
-                }
-                val vinylCx = if (isRoomSearchOpen) {
-                    stageW * 0.5f
-                } else {
-                    searchDiscRadiusPx * 0.16f
-                }
-                val vinylCy = if (isRoomSearchOpen) {
-                    // Центр смещён вниз: полукруг направлен вверх, как «лёжа» на дне окна
-                    stageH - searchDiscRadiusPx * 0.62f
-                } else {
-                    stageH * 0.49f
-                }
+                val targetSearchRadiusPx = min(discRadiusPx, stageW * 0.42f)
+                val searchDiscRadiusPx = discRadiusPx +
+                    (targetSearchRadiusPx - discRadiusPx) * searchTransition
+                val normalVinylCx = discRadiusPx * 0.16f
+                val vinylCx = normalVinylCx + (stageW * 0.5f - normalVinylCx) * searchTransition
+                // Пластинка плавно «ложится» к нижнему краю при открытии поиска.
+                val normalVinylCy = stageH * 0.49f
+                val targetVinylCy = stageH - searchDiscRadiusPx * 0.62f
+                val vinylCy = normalVinylCy + (targetVinylCy - normalVinylCy) * searchTransition
                 val arcRadiusPx = searchDiscRadiusPx + arcGapPx
 
                 RoomHalfVinylWithArcScrubber(
@@ -1459,27 +1451,11 @@ private fun SharyActiveRoomPlayerView(
 
                     VerticalPager(
                         state = pagerState,
-                        contentPadding = PaddingValues(vertical = verticalPad),
+                        contentPadding = PaddingValues(vertical = verticalPad + SharyComic.ShadowOffset),
                         pageSize = PageSize.Fixed(plateSize),
                         pageSpacing = 12.dp,
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                            .drawWithContent {
-                                drawContent()
-                                // Плавное исчезновение песен сверху (перед названием и уголком чата)
-                                // и снизу (перед кнопками "+" и "♡")
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        0.0f to Color.Transparent,
-                                        0.16f to Color.Black,
-                                        0.84f to Color.Black,
-                                        1.0f to Color.Transparent
-                                    ),
-                                    blendMode = BlendMode.DstIn
-                                )
-                            }
+                        modifier = Modifier.fillMaxSize()
                     ) { page ->
                         val item = plateItems.getOrNull(page) ?: return@VerticalPager
                         val itemMeta = item.localSong?.let { metadataMap[it.id] }
@@ -1577,7 +1553,7 @@ private fun SharyActiveRoomPlayerView(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Кружок с лупой: слева от значка добавления музыки (для всех участников)
@@ -1616,11 +1592,17 @@ private fun SharyActiveRoomPlayerView(
                         }
                         .clip(CircleShape)
                         .background(surfaces.playerAccent)
-                        .border(1.dp, surfaces.textPrimary.copy(alpha = 0.22f), CircleShape)
+                        .border(SharyComic.ContourThin, surfaces.textPrimary.copy(alpha = 0.22f), CircleShape)
                         .clickable(
                             interactionSource = addInteraction,
                             indication = null,
-                            onClick = onAddNewSongsToRoomClick
+                            onClick = {
+                                if (connectionManager.canShareMusic()) {
+                                    onAddNewSongsToRoomClick()
+                                } else {
+                                    extendedRoom.toastNotice = "Добавлять песни в комнату могут только админы"
+                                }
+                            }
                         ),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1685,7 +1667,7 @@ private fun RoomSearchCircleButton(
             }
             .clip(CircleShape)
             .background(surfaces.songRowFill)
-            .border(1.dp, surfaces.songRowBorder, CircleShape)
+            .border(SharyComic.ContourThin, surfaces.songRowBorder, CircleShape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -1738,7 +1720,7 @@ private fun RoomSyncButton(
                 .clip(CircleShape)
                 .background(if (isSyncEnabled) surfaces.navSelectionCircleSelected else surfaces.songRowFill)
                 .border(
-                    width = 1.dp,
+                    width = SharyComic.ContourThin,
                     color = if (isSyncEnabled) surfaces.textPrimary.copy(alpha = 0.28f) else surfaces.songRowBorder,
                     shape = CircleShape
                 )
@@ -1759,7 +1741,7 @@ private fun RoomSyncButton(
             text = "SYNC",
             color = if (isSyncEnabled) surfaces.textPrimary.copy(alpha = 0.9f) else surfaces.textSecondary,
             fontSize = 8.sp,
-            fontWeight = if (isSyncEnabled) FontWeight.SemiBold else FontWeight.Normal
+            fontWeight = if (isSyncEnabled) FontWeight.Bold else FontWeight.Normal
         )
     }
 }
@@ -1770,11 +1752,8 @@ private fun RoomSearchHeaderBar(
     query: String,
     onQueryChange: (String) -> Unit,
     onClose: () -> Unit,
-    resultCount: Int,
     sortMode: SongSortMode,
-    onCycleSortMode: () -> Unit,
-    isShuffleOn: Boolean,
-    onToggleShuffle: () -> Unit
+    onSelectSortMode: (SongSortMode) -> Unit
 ) {
     val surfaces = SharyThemeTokens.surfaces
     val shape = RoundedCornerShape(SharyDimens.PanelInnerElementRadius)
@@ -1785,9 +1764,9 @@ private fun RoomSearchHeaderBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(42.dp)
-                .clip(shape)
+                .comicShadow(shape).clip(shape)
                 .background(surfaces.songRowFill)
-                .border(1.dp, surfaces.songRowBorder, shape)
+                .border(SharyComic.ContourThin, surfaces.songRowBorder, shape)
                 .padding(start = 10.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1813,6 +1792,7 @@ private fun RoomSearchHeaderBar(
                     onValueChange = onQueryChange,
                     singleLine = true,
                     textStyle = TextStyle(
+                        fontFamily = SharyFontFamily,
                         color = surfaces.textPrimary,
                         fontSize = 12.sp
                     ),
@@ -1835,12 +1815,6 @@ private fun RoomSearchHeaderBar(
                     )
                 }
             }
-            Text(
-                text = "$resultCount",
-                color = surfaces.textSecondary,
-                fontSize = 10.sp
-            )
-            Spacer(modifier = Modifier.width(4.dp))
             Box(
                 modifier = Modifier
                     .size(26.dp)
@@ -1855,62 +1829,33 @@ private fun RoomSearchHeaderBar(
             }
     }
 
-        // Привычные настройки комнаты в режиме поиска: сортировка и перемешивание
+        // Кнопка сортировки работает так же, как в основном поиске: каждое нажатие меняет режим.
         Spacer(modifier = Modifier.height(6.dp))
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(30.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(surfaces.songRowFill)
+                .border(SharyComic.ContourThin, surfaces.songRowBorder, RoundedCornerShape(12.dp))
+                .clickable { onSelectSortMode(sortMode.nextSafe()) }
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val sortDesc = stringResource(sortMode.labelResId)
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(30.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(surfaces.songRowFill)
-                    .border(1.dp, surfaces.songRowBorder, RoundedCornerShape(9.dp))
-                    .clickable(onClick = onCycleSortMode)
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SharySortModeIcon(
-                    mode = sortMode,
-                    tint = surfaces.textPrimary,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = sortDesc,
-                    color = surfaces.textPrimary.copy(alpha = 0.9f),
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .height(30.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(if (isShuffleOn) surfaces.navSelectionCircleSelected else surfaces.songRowFill)
-                    .border(1.dp, surfaces.songRowBorder, RoundedCornerShape(9.dp))
-                    .clickable(onClick = onToggleShuffle)
-                    .padding(horizontal = 9.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SharyShuffleIcon(
-                    tint = if (isShuffleOn) surfaces.textPrimary else surfaces.textSecondary,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = "Вперемешку",
-                    color = if (isShuffleOn) surfaces.textPrimary else surfaces.textSecondary,
-                    fontSize = 10.sp,
-                    maxLines = 1
-                )
-            }
+            SharySortModeIcon(
+                mode = sortMode,
+                tint = surfaces.textPrimary,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            RightToLeftFadingSongTitle(
+                title = stringResource(sortMode.labelResId),
+                textColor = surfaces.textPrimary.copy(alpha = 0.92f),
+                modifier = Modifier.weight(1f),
+                fontSize = 10.sp
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text("←", color = surfaces.textSecondary, fontSize = 13.sp, maxLines = 1)
         }
     }
 }
@@ -1923,13 +1868,20 @@ private fun RoomSearchPlateCard(
     isSelected: Boolean,
     onPlay: () -> Unit
 ) {
+    val badge = when {
+        item.roomTrack == null -> MiniPlateBadge.UPLOAD_PENDING
+        item.localSong == null -> MiniPlateBadge.RECEIVING
+        else -> MiniPlateBadge.IN_ROOM
+    }
     MiniSongPlateCard(
         title = item.title,
         coverBitmap = metadata?.coverBitmap,
         isCentered = isSelected,
         isPlayingPlate = false,
         onClick = onPlay,
-        modifier = Modifier.size(SharyDimens.PlayerMiniPlateSize)
+        modifier = Modifier.size(SharyDimens.PlayerMiniPlateSize),
+        badge = badge,
+        showStatusOverlay = true
     )
 }
 
@@ -2183,11 +2135,11 @@ private fun RoomHalfVinylWithArcScrubber(
 
     val rimBrush = remember {
         Brush.sweepGradient(
-            0.0f to SharyMilk.copy(alpha = 0.06f),
-            0.18f to SharyMilk.copy(alpha = 0.24f),
-            0.36f to SharyMilk.copy(alpha = 0.05f),
-            0.68f to SharyMilk.copy(alpha = 0.20f),
-            1.0f to SharyMilk.copy(alpha = 0.06f),
+            0.0f to surfaces.textPrimary.copy(alpha = 0.06f),
+            0.18f to surfaces.textPrimary.copy(alpha = 0.24f),
+            0.36f to surfaces.textPrimary.copy(alpha = 0.05f),
+            0.68f to surfaces.textPrimary.copy(alpha = 0.20f),
+            1.0f to surfaces.textPrimary.copy(alpha = 0.06f),
             center = Offset.Zero
         )
     }
@@ -2221,6 +2173,7 @@ private fun RoomHalfVinylWithArcScrubber(
                     rotationDeg.floatValue = (deg0 + 360f) % 360f
                     scrubbedMs = (frac0 * dur).toLong()
                     latestOnPreview(scrubbedMs)
+                    latestOnCommit(scrubbedMs)
                     didMove = true
                 }
 
@@ -2325,7 +2278,7 @@ private fun RoomHalfVinylWithArcScrubber(
                     for (gp in groovePaths) {
                         drawPath(
                             path = gp,
-                            color = surfaces.vinylGrooveStroke,
+                            color = surfaces.textPrimary.copy(alpha = 0.82f),
                             style = grooveStyle
                         )
                     }
@@ -2413,7 +2366,7 @@ private fun RoomHalfVinylWithArcScrubber(
                     rotationZ = rotationDeg.floatValue
                 }
                 .clip(CircleShape)
-                .border(1.dp, SharyMilk.copy(alpha = 0.18f), CircleShape),
+                .border(SharyComic.ContourThin, surfaces.vinylGrooveStroke.copy(alpha = 0.18f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             if (coverBitmap != null) {
@@ -2445,8 +2398,8 @@ private fun RoomHalfVinylWithArcScrubber(
                     contentAlignment = Alignment.Center
                 ) {
                     SharyLogoMark(
-                        primaryColor = SharyMilk.copy(alpha = 0.46f),
-                        secondaryColor = SharyMilk.copy(alpha = 0.70f),
+                        primaryColor = surfaces.textPrimary.copy(alpha = 0.46f),
+                        secondaryColor = surfaces.textPrimary.copy(alpha = 0.70f),
                         modifier = Modifier.fillMaxSize(0.64f)
                     )
                 }
@@ -2459,8 +2412,8 @@ private fun RoomHalfVinylWithArcScrubber(
                     .clip(CircleShape)
                     .background(surfaces.vinylDiscSurface)
                     .border(
-                        width = 1.dp,
-                        color = SharyMilk.copy(alpha = 0.24f),
+                        width = SharyComic.ContourThin,
+                        color = surfaces.textPrimary.copy(alpha = 0.24f),
                         shape = CircleShape
                     )
             )

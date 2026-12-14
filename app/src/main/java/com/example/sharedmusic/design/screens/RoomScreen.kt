@@ -44,7 +44,7 @@ fun RoomScreen(
     }
     var passwordInput by remember { mutableStateOf("") }
     var joinPasswordInput by remember { mutableStateOf("") }
-    var adminOnlyMode by remember { mutableStateOf(false) }
+    var adminOnlyMode by remember { mutableStateOf(true) }
 
     // id локальных песен, которые засеем при создании комнаты
     var selectedSeedIds by remember { mutableStateOf(setOf<String>()) }

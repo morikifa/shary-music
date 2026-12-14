@@ -2,7 +2,11 @@ package com.example.sharedmusic.design.components
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -46,14 +50,16 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.sharedmusic.R
 import com.example.sharedmusic.design.navigation.SharyTab
+import com.example.sharedmusic.design.theme.SharyComic
 import com.example.sharedmusic.design.theme.SharyDimens
+import com.example.sharedmusic.design.theme.SharyContour
 import com.example.sharedmusic.design.theme.SharyThemeTokens
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.min
 import kotlin.math.sqrt
 
-// Область 4 (из 4): Нижняя полупрозрачная матовая панель навигации.
+// Область 4 (из 4): Нижняя комикс-панель навигации.
 // На вкладке «Комната» ДО создания/входа в комнату (showCenterButtonAndNotch = false)
 // впадина и центральная кнопка полностью убраны.
 @Composable
@@ -66,7 +72,7 @@ fun SharyBottomArea(
     showCenterButtonAndNotch: Boolean = true,
     modifier: Modifier = Modifier,
     barHeight: Dp = SharyDimens.BottomAreaBarHeight,
-    outerCornerRadius: Dp = SharyDimens.PanelOuterRadius,
+    outerCornerRadius: Dp = SharyComic.RadiusLarge,
     addButtonSize: Dp = SharyDimens.AddButtonSize,
     cutoutOuterRadius: Dp = SharyDimens.BottomNotchOuterRadius,
     cutoutShoulderRadius: Dp = SharyDimens.BottomNotchShoulderRadius,
@@ -81,7 +87,6 @@ fun SharyBottomArea(
         0.dp
     }
     val totalWrapperHeight = barHeight + circleProtrusionAboveBar
-
     val dockShape: Shape = remember(
         showCenterButtonAndNotch,
         outerCornerRadius,
@@ -117,6 +122,16 @@ fun SharyBottomArea(
         },
         animationSpec = tween(durationMillis = 110),
         label = "centerActionCircleColor"
+    )
+    val centerShadowBy = animateDpAsState(
+        targetValue = if (isCenterPressed) 1.dp else SharyComic.ShadowOffset,
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = 1400f),
+        label = "centerButtonShadow"
+    )
+    val centerShift by animateDpAsState(
+        targetValue = if (isCenterPressed) 3.dp else 0.dp,
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = 1400f),
+        label = "centerButtonShift"
     )
 
     val centerActionLabel = when {
@@ -223,25 +238,31 @@ fun SharyBottomArea(
             }
         }
 
-        // Центральный круг 70.dp (отображается только когда впадина и кнопка активны)
+        // Центральный круг: жирный контур, жёсткая тень и «вжатие» при нажатии
         if (showCenterButtonAndNotch) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .size(addButtonSize)
+                    .comicShadow(shape = CircleShape, offset = centerShadowBy.value, color = surfaces.comicShadow)
                     .graphicsLayer {
                         val s = centerScaleState.value
                         scaleX = s
                         scaleY = s
+                        translationX = centerShift.toPx()
+                        translationY = centerShift.toPx()
                     }
                     .semantics {
                         contentDescription = centerActionLabel
                         role = Role.Button
                     }
                     .clip(CircleShape)
-                    .drawBehind {
-                        drawRect(color = centerContainerColorState.value)
-                    }
+                    .background(centerContainerColorState.value)
+                    .border(
+                        SharyComic.ContourHero,
+                        if (surfaces.isLight) surfaces.textPrimary else SharyContour,
+                        CircleShape
+                    )
                     .clickable(
                         interactionSource = centerInteraction,
                         indication = null,
@@ -293,10 +314,15 @@ private fun BottomTabItem(
         targetValue = when {
             isSelected -> surfaces.navSelectionCircleSelected
             isPressed -> surfaces.navSelectionCirclePressed
-            else -> Color.Transparent
+            else -> surfaces.backgroundBase.copy(alpha = 0f)
         },
         animationSpec = tween(durationMillis = 120),
         label = "tabSelectionCircle"
+    )
+    val contourColor by animateColorAsState(
+        targetValue = if (isSelected) surfaces.songRowBorder else surfaces.songRowBorder.copy(alpha = 0f),
+        animationSpec = tween(120),
+        label = "tabContour"
     )
 
     val iconTint by animateColorAsState(
@@ -309,8 +335,6 @@ private fun BottomTabItem(
         label = "tabIconTint"
     )
 
-    val targetCircleDiameter = SharyDimens.BottomNavSelectionCircleSize
-
     Box(
         modifier = Modifier
             .size(SharyDimens.BottomNavTouchTargetSize)
@@ -319,14 +343,9 @@ private fun BottomTabItem(
                 role = Role.Tab
                 selected = isSelected
             }
-            .drawBehind {
-                val maxRadius = size.minDimension / 2f
-                val desiredRadius = (targetCircleDiameter.toPx() / 2f).coerceAtMost(maxRadius)
-                drawCircle(
-                    color = circleColorState.value,
-                    radius = desiredRadius
-                )
-            }
+            .clip(CircleShape)
+            .background(circleColorState.value)
+            .border(SharyComic.ContourThin, contourColor, CircleShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -349,6 +368,7 @@ private fun BottomTabItem(
         }
     }
 }
+
 
 class BottomDockNotchShape(
     private val cornerRadius: Dp,

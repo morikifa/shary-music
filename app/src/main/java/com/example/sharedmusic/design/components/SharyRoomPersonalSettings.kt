@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sharedmusic.design.navigation.AppSettingsState
+import com.example.sharedmusic.design.theme.SharyComic
 import com.example.sharedmusic.design.theme.SharyThemeTokens
 
 // Личные настройки участника комнаты (открываются его собственной шестерёнкой в кружочке).
@@ -58,7 +59,7 @@ fun SharyRoomPersonalSettingsDialog(
                     text = "Мои настройки",
                     color = surfaces.textPrimary,
                     fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = "Влияют только на это устройство и не меняют настройки других участников",
@@ -109,21 +110,6 @@ fun SharyRoomPersonalSettingsDialog(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(2.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(shape)
-                        .background(surfaces.fieldFill)
-                        .padding(horizontal = 11.dp, vertical = 9.dp)
-                ) {
-                    Text(
-                        text = "Песни, полученные из комнаты, но не добавленные в свою библиотеку, " +
-                            "считаются кэшем и очищаются при полном закрытии приложения.",
-                        color = surfaces.textSecondary,
-                        fontSize = 11.sp
-                    )
-                }
             }
         },
         confirmButton = {
@@ -150,9 +136,9 @@ private fun PersonalSettingsToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .comicShadow(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
             .background(surfaces.songRowFill)
-            .border(1.dp, surfaces.songRowBorder, RoundedCornerShape(12.dp))
+            .border(SharyComic.ContourThin, surfaces.songRowBorder, RoundedCornerShape(18.dp))
             .clickable { onCheckedChange(!checked) }
             .padding(horizontal = 11.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically

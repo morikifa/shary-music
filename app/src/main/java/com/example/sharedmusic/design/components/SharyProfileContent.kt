@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,8 +52,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sharedmusic.design.navigation.LocalUserProfile
+import com.example.sharedmusic.design.theme.SharyComic
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyThemeMode
+import com.example.sharedmusic.design.theme.SharyFontFamily
 import com.example.sharedmusic.design.theme.SharyThemeTokens
 import com.example.sharedmusic.logic.model.Song
 import kotlinx.coroutines.launch
@@ -102,6 +105,20 @@ fun SharyProfileContent(
         initialPage = 0,
         pageCount = { songs.size.coerceAtLeast(1) }
     )
+    var profileSongQuery by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(profileSongQuery, songs) {
+        val query = profileSongQuery.trim()
+        if (query.isNotEmpty() && songs.isNotEmpty()) {
+            val exactMatch = songs.indexOfFirst { it.title.equals(query, ignoreCase = true) }
+            val matchingPage = if (exactMatch >= 0) exactMatch else songs.indexOfFirst {
+                it.title.contains(query, ignoreCase = true)
+            }
+            if (matchingPage >= 0 && matchingPage != pagerState.currentPage) {
+                pagerState.animateScrollToPage(matchingPage)
+            }
+        }
+    }
 
     // Если после удаления песни индекс вышел за пределы, плавно корректируем страницу
     LaunchedEffect(songs.size) {
@@ -117,7 +134,7 @@ fun SharyProfileContent(
     }
     val centeredMeta: SongExtraMetadata? = centeredSong?.let { metadataMap[it.id] }
 
-    val cardShape = RoundedCornerShape(12.dp)
+    val cardShape = RoundedCornerShape(18.dp)
     val archLiftPx = with(density) { SharyDimens.PlayerMiniPlateArchLift.toPx() }
 
     Column(
@@ -139,7 +156,7 @@ fun SharyProfileContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(cardShape)
+                    .comicShadow(cardShape).clip(cardShape)
                     .background(surfaces.songRowFill)
                     .border(SharyDimens.GlassBorderWidth, surfaces.songRowBorder, cardShape)
                     .padding(12.dp),
@@ -155,7 +172,7 @@ fun SharyProfileContent(
                         modifier = Modifier
                             .size(68.dp)
                             .clip(CircleShape)
-                            .border(1.5.dp, surfaces.textPrimary.copy(alpha = 0.28f), CircleShape)
+                            .border(SharyComic.ContourBold, surfaces.textPrimary.copy(alpha = 0.28f), CircleShape)
                             .clickable(onClick = onPickAvatarClick),
                         contentAlignment = Alignment.Center
                     ) {
@@ -183,7 +200,7 @@ fun SharyProfileContent(
                             text = profile.displayName.ifBlank { "Профиль участника" },
                             color = surfaces.textPrimary,
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -215,9 +232,9 @@ fun SharyProfileContent(
                         modifier = Modifier
                             .weight(1f)
                             .height(40.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(surfaces.fieldFill)
-                            .border(1.dp, surfaces.fieldBorder, RoundedCornerShape(8.dp))
+                            .border(SharyComic.ContourThin, surfaces.fieldBorder, RoundedCornerShape(12.dp))
                             .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
@@ -234,6 +251,7 @@ fun SharyProfileContent(
                             onValueChange = { nameDraft = it.take(24) },
                             singleLine = true,
                             textStyle = TextStyle(
+                                fontFamily = SharyFontFamily,
                                 color = surfaces.textPrimary,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium
@@ -265,7 +283,7 @@ fun SharyProfileContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(cardShape)
+                    .comicShadow(cardShape).clip(cardShape)
                     .background(surfaces.songRowFill)
                     .border(SharyDimens.GlassBorderWidth, surfaces.songRowBorder, cardShape)
                     .padding(12.dp),
@@ -275,7 +293,7 @@ fun SharyProfileContent(
                     text = "Тема оформления",
                     color = surfaces.textSecondary,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold
                 )
 
                 Row(
@@ -293,13 +311,18 @@ fun SharyProfileContent(
                 }
             }
 
+            // Небольшой дыхательный отступ перед подробной карточкой; она подходит ближе к слайдеру.
+            if (centeredSong != null) Spacer(modifier = Modifier.height(6.dp))
+
             // 3. ИНСПЕКТОР ОТЦЕНТРОВАННОЙ ПЕСНИ (показывает все свойства файла при пролистывании нижнего слайдера)
             if (centeredSong != null) {
                 CenteredSongMetadataCard(
                     song = centeredSong,
                     metadata = centeredMeta,
-                    songIndex = pagerState.currentPage + 1,
-                    totalSongs = songs.size
+                    songIndex = pagerState.currentPage.coerceIn(0, songs.lastIndex) + 1,
+                    totalSongs = songs.size,
+                    filterQuery = profileSongQuery,
+                    onFilterQueryChange = { profileSongQuery = it }
                 )
             }
         }
@@ -317,7 +340,7 @@ fun SharyProfileContent(
 
                 HorizontalPager(
                     state = pagerState,
-                    contentPadding = PaddingValues(horizontal = sidePadding),
+                    contentPadding = PaddingValues(horizontal = sidePadding + SharyComic.ShadowOffset),
                     pageSize = PageSize.Fixed(plateSize),
                     pageSpacing = 14.dp,
                     verticalAlignment = Alignment.Bottom,
@@ -356,7 +379,6 @@ fun SharyProfileContent(
                                 val scale = 1.0f - 0.11f * dist
                                 scaleX = scale
                                 scaleY = scale
-                                alpha = 1.0f - 0.20f * dist
                             }
                     )
                 }
@@ -384,15 +406,15 @@ private fun CenteredSongMetadataCard(
     song: Song,
     metadata: SongExtraMetadata?,
     songIndex: Int,
-    totalSongs: Int
+    totalSongs: Int,
+    filterQuery: String,
+    onFilterQueryChange: (String) -> Unit
 ) {
     val surfaces = SharyThemeTokens.surfaces
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(18.dp)
     val dateFormatter = remember { SimpleDateFormat("dd.MM.yyyy, HH:mm", Locale.getDefault()) }
 
-    // Поле быстрого фильтра по названию внутри карточки: лупа + поле ввода + троеточие.
-    // Оно забирает место у длинного названия песни, которое теперь бежит строкой (маркиза), как в плашках снизу.
-    var filterQuery by remember { mutableStateOf("") }
+    // Поле поиска привязано к pager-state и выбирает совпавшую песню.
     val filterFocusManager = LocalFocusManager.current
 
     val durationMs = metadata?.durationMs?.takeIf { it > 0L } ?: song.durationMs
@@ -435,12 +457,13 @@ private fun CenteredSongMetadataCard(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth(0.94f)
-            .clip(shape)
+            .align(Alignment.CenterHorizontally)
+            .fillMaxWidth(0.98f)
+            .comicShadow(shape).clip(shape)
             .background(surfaces.songRowFill)
             .border(SharyDimens.GlassBorderWidth, surfaces.songRowBorder, shape)
-            .padding(horizontal = 10.dp, vertical = 13.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+            .padding(horizontal = 12.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -461,7 +484,7 @@ private fun CenteredSongMetadataCard(
                         title = song.title,
                         textColor = surfaces.textPrimary,
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(19.dp)
@@ -483,12 +506,12 @@ private fun CenteredSongMetadataCard(
                 modifier = Modifier
                     .width(112.dp)
                     .height(30.dp)
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(surfaces.fieldFill)
                     .border(
-                        width = SharyDimens.GlassBorderWidth,
+                        width = SharyComic.ContourBold,
                         color = surfaces.fieldBorder,
-                        shape = RoundedCornerShape(9.dp)
+                        shape = RoundedCornerShape(12.dp)
                     )
                     .padding(horizontal = 7.dp),
                 contentAlignment = Alignment.CenterStart
@@ -517,9 +540,10 @@ private fun CenteredSongMetadataCard(
                         }
                         BasicTextField(
                             value = filterQuery,
-                            onValueChange = { filterQuery = it.take(40) },
+                            onValueChange = { onFilterQueryChange(it.take(40)) },
                             singleLine = true,
                             textStyle = TextStyle(
+                                fontFamily = SharyFontFamily,
                                 color = surfaces.textPrimary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium
@@ -594,24 +618,22 @@ private fun MetadataMiniCell(
     val surfaces = SharyThemeTokens.surfaces
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(surfaces.fieldFill)
             .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
-        Text(
-            text = label,
-            color = surfaces.textSecondary,
+        RightToLeftFadingSongTitle(
+            title = label,
+            textColor = surfaces.textSecondary,
             fontSize = 10.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            modifier = Modifier.fillMaxWidth().height(14.dp)
         )
-        Text(
-            text = value,
-            color = surfaces.textPrimary,
+        RightToLeftFadingSongTitle(
+            title = value,
+            textColor = surfaces.textPrimary,
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            modifier = Modifier.fillMaxWidth().height(15.dp)
         )
     }
 }

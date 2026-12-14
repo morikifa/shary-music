@@ -65,7 +65,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sharedmusic.R
 import com.example.sharedmusic.design.navigation.MAX_RECENT_SEARCH_ENTRIES
+import com.example.sharedmusic.design.theme.SharyComic
 import com.example.sharedmusic.design.theme.SharyDimens
+import com.example.sharedmusic.design.theme.SharyFontFamily
 import com.example.sharedmusic.design.theme.SharyThemeTokens
 import com.example.sharedmusic.logic.model.Song
 import java.util.Locale
@@ -115,7 +117,17 @@ fun SharyLibraryContent(
     val setSortMode: (SongSortMode) -> Unit = { mode -> sortModeName = mode.name }
 
     // Защита от повторяющихся ID: LazyColumn с одинаковыми ключами выбрасывает IllegalArgumentException
-    val uniqueSongs = remember(songs) { songs.distinctBy { it.id } }
+    val uniqueSongs = remember(songs) {
+        songs.distinctBy { song -> if (song.id.isNotBlank()) "id:${song.id}" else "uri:${song.uri}" }
+    }
+    val safeRecentSearches = remember(recentSearches) {
+        recentSearches.asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase(Locale.ROOT) }
+            .take(MAX_RECENT_SEARCH_ENTRIES)
+            .toList()
+    }
 
     val metadataMap = rememberSongsMetadataMap(uniqueSongs)
 
@@ -206,9 +218,9 @@ fun SharyLibraryContent(
         }
 
         // Недавние поиски «кирпичиками» (до 12 слов, размер равен слову + крестик)
-        if (isSearchActive && searchQuery.isEmpty() && recentSearches.isNotEmpty()) {
+        if (isSearchActive && searchQuery.isEmpty() && safeRecentSearches.isNotEmpty()) {
             RecentSearchesSection(
-                entries = recentSearches.take(MAX_RECENT_SEARCH_ENTRIES),
+                entries = safeRecentSearches,
                 onEntryClick = onSelectRecentSearch,
                 onRemoveEntry = onRemoveRecentSearch,
                 onClearAll = onClearRecentSearches
@@ -246,7 +258,7 @@ fun SharyLibraryContent(
             ) {
                 items(
                     items = displayedSongs,
-                    key = { song -> song.id }
+                    key = { song -> song.id.ifBlank { song.uri.toString() } }
                 ) { song ->
                     SharySongRow(
                         song = song,
@@ -320,10 +332,10 @@ private fun MergedSearchHeaderBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(SharyDimens.SubTabBarHeight)
-            .clip(shape)
+            .comicShadow(shape).clip(shape)
             .background(surfaces.songRowFill)
             .border(
-                width = SharyDimens.GlassBorderWidth,
+                width = SharyComic.ContourBold,
                 color = surfaces.songRowBorder,
                 shape = shape
             )
@@ -347,6 +359,7 @@ private fun MergedSearchHeaderBar(
                 onValueChange = onQueryChange,
                 singleLine = true,
                 textStyle = TextStyle(
+                    fontFamily = SharyFontFamily,
                     color = surfaces.textPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Normal
@@ -524,7 +537,7 @@ private fun RecentSearchesSection(
                         scaleX = s
                         scaleY = s
                     }
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .clickable(
                         interactionSource = clearInteraction,
                         indication = null,
@@ -544,7 +557,7 @@ private fun RecentSearchBrickChip(
     onRemove: () -> Unit
 ) {
     val surfaces = SharyThemeTokens.surfaces
-    val chipShape = RoundedCornerShape(6.dp)
+    val chipShape = RoundedCornerShape(12.dp)
     val needsCharFade = text.length > MAX_RECENT_VISIBLE_CHARS
     val clippedText = if (needsCharFade) text.take(MAX_RECENT_VISIBLE_CHARS) else text
 
@@ -576,10 +589,10 @@ private fun RecentSearchBrickChip(
     Row(
         modifier = Modifier
             .height(27.dp)
-            .clip(chipShape)
+            .comicShadow(chipShape).clip(chipShape)
             .background(surfaces.recentChipFill)
             .border(
-                width = SharyDimens.GlassBorderWidth,
+                width = SharyComic.ContourBold,
                 color = surfaces.songRowBorder,
                 shape = chipShape
             )
@@ -676,12 +689,12 @@ private fun LibrarySubTabButton(
                 role = Role.Tab
                 selected = isSelected
             }
-            .clip(tabShape)
+            .comicShadow(tabShape).clip(tabShape)
             .drawBehind {
                 drawRect(color = containerColorState.value)
             }
             .border(
-                width = SharyDimens.GlassBorderWidth,
+                width = SharyComic.ContourBold,
                 color = surfaces.songRowBorder,
                 shape = tabShape
             )
@@ -745,12 +758,12 @@ private fun SharySongRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(rowShape)
+            .comicShadow(rowShape).clip(rowShape)
             .drawBehind {
                 drawRect(color = rowBackgroundState.value)
             }
             .border(
-                width = SharyDimens.GlassBorderWidth,
+                width = SharyComic.ContourBold,
                 color = surfaces.songRowBorder,
                 shape = rowShape
             )
@@ -761,7 +774,7 @@ private fun SharySongRow(
         Box(
             modifier = Modifier
                 .size(SharyDimens.SongCoverSize)
-                .clip(coverShape)
+                .comicShadow(coverShape).clip(coverShape)
                 .background(surfaces.placeholderCoverFill),
             contentAlignment = Alignment.Center
         ) {
@@ -788,13 +801,12 @@ private fun SharySongRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.Center
         ) {
-            Text(
-                text = song.title,
-                color = surfaces.textPrimary,
+            RightToLeftFadingSongTitle(
+                title = song.title,
+                textColor = surfaces.textPrimary,
                 fontSize = 14.sp,
-                fontWeight = if (isCurrentSong) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                fontWeight = if (isCurrentSong) FontWeight.Bold else FontWeight.Medium,
+                modifier = Modifier.fillMaxWidth().height(20.dp)
             )
             Spacer(modifier = Modifier.height(3.dp))
             Text(
@@ -894,8 +906,8 @@ private fun applySortAndFormatFilter(
         // Сначала новые (по дате добавления) — базовый порядок списка
         SongSortMode.DATE_DESC -> list.sortedByDescending { metadataMap[it.id]?.addedTimestampMs ?: 0L }
         SongSortMode.DATE_ASC -> list.sortedBy { metadataMap[it.id]?.addedTimestampMs ?: 0L }
-        SongSortMode.SIZE_DESC -> list.sortedByDescending { metadataMap[it.id]?.sizeBytes ?: 0L }
-        SongSortMode.SIZE_ASC -> list.sortedBy { metadataMap[it.id]?.sizeBytes ?: 0L }
+        SongSortMode.TITLE_ASC -> list.sortedWith { first, second -> compareSharySongTitles(first.title, second.title) }
+        SongSortMode.TITLE_DESC -> list.sortedWith { first, second -> compareSharySongTitles(second.title, first.title) }
     }
 }
 
