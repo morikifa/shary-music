@@ -559,6 +559,7 @@ fun AppNavigation() {
                     }
                 } else {
                     selectedTab = tab
+                    isRoomSearchOpen = false
                 }
             },
             onAddSongsClick = { launchSongPicker(false) },
@@ -997,6 +998,7 @@ fun AppNavigation() {
                         toggleSyncListening()
                     },
                     onSearchExpandedChange = { expanded -> isRoomSearchOpen = expanded },
+                    forceSearchClosed = selectedTab != SharyTab.ROOM,
                     autoDownloadRoomTracks = appSettings.autoDownloadRoomTracks
                 )
             },

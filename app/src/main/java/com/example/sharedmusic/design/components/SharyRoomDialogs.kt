@@ -57,6 +57,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.sharedmusic.design.navigation.LocalUserProfile
 import com.example.sharedmusic.design.room.RoomChatMessage
 import com.example.sharedmusic.design.room.RoomExtendedController
+import com.example.sharedmusic.design.theme.SharyFontFamily
+import com.example.sharedmusic.design.theme.SharyComic
 import com.example.sharedmusic.design.theme.SharyThemeTokens
 import com.example.sharedmusic.logic.model.RoomDevice
 import com.example.sharedmusic.logic.model.RoomPermissionMode
@@ -170,9 +172,9 @@ fun SharyRoomChatDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .heightIn(min = 340.dp, max = 560.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .comicShadow(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
                 .background(surfaces.dialogFill)
-                .border(1.dp, surfaces.dialogBorder, RoundedCornerShape(16.dp))
+                .border(SharyComic.ContourThin, surfaces.dialogBorder, RoundedCornerShape(18.dp))
                 .padding(14.dp)
         ) {
             Row(
@@ -189,7 +191,7 @@ fun SharyRoomChatDialog(
                         text = "Чат комнаты #$roomCode",
                         color = surfaces.textPrimary,
                         fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold
                     )
                 }
 
@@ -266,9 +268,9 @@ fun SharyRoomChatDialog(
                     modifier = Modifier
                         .weight(1f)
                         .height(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .comicShadow(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
                         .background(surfaces.fieldFill)
-                        .border(1.dp, surfaces.fieldBorder, RoundedCornerShape(12.dp))
+                        .border(SharyComic.ContourThin, surfaces.fieldBorder, RoundedCornerShape(18.dp))
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
@@ -283,7 +285,7 @@ fun SharyRoomChatDialog(
                         value = draftText,
                         onValueChange = { draftText = it.take(500) },
                         singleLine = true,
-                        textStyle = TextStyle(color = surfaces.textPrimary, fontSize = 14.sp),
+                        textStyle = TextStyle(fontFamily = SharyFontFamily, color = surfaces.textPrimary, fontSize = 14.sp),
                         cursorBrush = SolidColor(surfaces.textPrimary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(
@@ -353,12 +355,12 @@ private fun ChatMessageRow(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(12.dp))
+                .comicShadow(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
                 .background(bubbleFill)
                 .border(
-                    width = 1.dp,
+                    width = SharyComic.ContourThin,
                     color = if (isModOrAdmin) surfaces.textPrimary.copy(alpha = 0.28f) else surfaces.songRowBorder,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(18.dp)
                 )
                 .padding(horizontal = 10.dp, vertical = 8.dp)
         ) {
@@ -376,7 +378,7 @@ private fun ChatMessageRow(
                         text = if (isMine) "${message.senderName} (Вы)" else message.senderName,
                         color = surfaces.textPrimary,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -385,7 +387,7 @@ private fun ChatMessageRow(
                         val badgeLabel = if (senderRole == RoomRole.ADMIN) "Админ" else "Подадмин"
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(surfaces.navSelectionCircleSelected)
                                 .padding(horizontal = 5.dp, vertical = 1.dp)
                         ) {
@@ -441,9 +443,9 @@ fun SharyAdminSelfSettingsDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .comicShadow(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
                 .background(surfaces.dialogFill)
-                .border(1.dp, surfaces.dialogBorder, RoundedCornerShape(16.dp))
+                .border(SharyComic.ContourThin, surfaces.dialogBorder, RoundedCornerShape(18.dp))
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -457,7 +459,7 @@ fun SharyAdminSelfSettingsDialog(
                     text = "Настройки комнаты",
                     color = surfaces.textPrimary,
                     fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold
                 )
                 Box(
                     modifier = Modifier
@@ -487,9 +489,9 @@ fun SharyAdminSelfSettingsDialog(
                     modifier = Modifier
                         .weight(1f)
                         .height(40.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(surfaces.fieldFill)
-                        .border(1.dp, surfaces.fieldBorder, RoundedCornerShape(8.dp))
+                        .border(SharyComic.ContourThin, surfaces.fieldBorder, RoundedCornerShape(12.dp))
                         .padding(start = 10.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -514,7 +516,7 @@ fun SharyAdminSelfSettingsDialog(
                             } else {
                                 PasswordVisualTransformation()
                             },
-                            textStyle = TextStyle(color = surfaces.textPrimary, fontSize = 13.sp),
+                            textStyle = TextStyle(fontFamily = SharyFontFamily, color = surfaces.textPrimary, fontSize = 13.sp),
                             cursorBrush = SolidColor(surfaces.textPrimary),
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -590,9 +592,9 @@ fun SharyAdminSelfSettingsDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(surfaces.songRowFill)
-                        .border(1.dp, surfaces.dialogBorder, RoundedCornerShape(10.dp))
+                        .border(SharyComic.ContourThin, surfaces.dialogBorder, RoundedCornerShape(12.dp))
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -652,9 +654,9 @@ fun SharyManageParticipantDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .comicShadow(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
                 .background(surfaces.dialogFill)
-                .border(1.dp, surfaces.dialogBorder, RoundedCornerShape(16.dp))
+                .border(SharyComic.ContourThin, surfaces.dialogBorder, RoundedCornerShape(18.dp))
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -669,7 +671,7 @@ fun SharyManageParticipantDialog(
                 text = targetDisplayName,
                 color = surfaces.textPrimary,
                 fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Bold
             )
             Text(
                 text = "Текущая роль: $roleTitle",
@@ -764,9 +766,9 @@ fun SharyKickParticipantConfirmDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .comicShadow(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
                 .background(surfaces.dialogFill)
-                .border(1.dp, surfaces.dialogBorder, RoundedCornerShape(16.dp))
+                .border(SharyComic.ContourThin, surfaces.dialogBorder, RoundedCornerShape(18.dp))
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -781,7 +783,7 @@ fun SharyKickParticipantConfirmDialog(
                 text = "Удалить из комнаты?",
                 color = surfaces.textPrimary,
                 fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Bold
             )
 
             Text(
@@ -836,9 +838,9 @@ fun SharyLeaveRoomConfirmDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .comicShadow(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
                 .background(surfaces.dialogFill)
-                .border(1.dp, surfaces.dialogBorder, RoundedCornerShape(16.dp))
+                .border(SharyComic.ContourThin, surfaces.dialogBorder, RoundedCornerShape(18.dp))
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -846,7 +848,7 @@ fun SharyLeaveRoomConfirmDialog(
                 text = "Вы точно хотите выйти из комнаты?",
                 color = surfaces.textPrimary,
                 fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Bold
             )
 
             if (isMainAdmin && otherParticipants.isNotEmpty()) {
@@ -932,7 +934,7 @@ internal fun MonochromeActionPill(
     onClick: () -> Unit
 ) {
     val surfaces = SharyThemeTokens.surfaces
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(12.dp)
     val bg = when {
         !enabled -> surfaces.songRowFill.copy(alpha = 0.4f)
         filled -> surfaces.playerAccent
@@ -951,9 +953,9 @@ internal fun MonochromeActionPill(
 
     Box(
         modifier = modifier
-            .clip(shape)
+            .comicShadow(shape).clip(shape)
             .background(bg)
-            .border(1.dp, border, shape)
+            .border(SharyComic.ContourThin, border, shape)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
@@ -962,7 +964,7 @@ internal fun MonochromeActionPill(
             text = text,
             color = textColor,
             fontSize = 13.sp,
-            fontWeight = if (filled) FontWeight.SemiBold else FontWeight.Medium,
+            fontWeight = if (filled) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

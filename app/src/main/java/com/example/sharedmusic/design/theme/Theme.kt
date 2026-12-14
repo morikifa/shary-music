@@ -1,6 +1,7 @@
 package com.example.sharedmusic.design.theme
 
 import android.app.Activity
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -8,46 +9,46 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.core.view.WindowCompat
 
-// Цветовая схема Material 3 для тёмной/графитовой темы на базе Black (#222323) и Milk (#FFFDF4)
+// Цветовая схема Material 3 для тёмной «чёрной бумаги»
 private val SharyDarkColorScheme = darkColorScheme(
-    primary = SharyMilk,
-    onPrimary = SharyBlack,
-    primaryContainer = lerp(SharyBlack, SharyMilk, 0.22f),
-    onPrimaryContainer = SharyMilk,
-    secondary = lerp(SharyBlack, SharyMilk, 0.16f),
-    onSecondary = SharyMilk,
-    background = SharyBlack,
-    onBackground = SharyMilk,
-    surface = lerp(SharyBlack, SharyMilk, 0.10f),
-    onSurface = SharyMilk,
-    surfaceVariant = lerp(SharyBlack, SharyMilk, 0.16f),
-    onSurfaceVariant = SharyMilk.copy(alpha = 0.72f),
-    outline = SharyMilk.copy(alpha = 0.16f)
+    primary = SharyPaper,
+    onPrimary = SharyInk,
+    primaryContainer = SharyCharcoal,
+    onPrimaryContainer = SharyPaper,
+    secondary = SharyCharcoal,
+    onSecondary = SharyPaper,
+    background = SharyContour,
+    onBackground = SharyPaper,
+    surface = SharyInk,
+    onSurface = SharyPaper,
+    surfaceVariant = SharyCharcoal,
+    onSurfaceVariant = SharyGraphite,
+    outline = SharyPaper
 )
 
-// Цветовая схема Material 3 для светлой темы на базе Milk (#FFFDF4) и Black (#222323)
+// Цветовая схема Material 3 для светлых тем на базе молочной бумаги и чёрных чернил
 private val SharyLightColorScheme = lightColorScheme(
-    primary = SharyBlack,
-    onPrimary = SharyMilk,
-    primaryContainer = lerp(SharyMilk, SharyBlack, 0.12f),
-    onPrimaryContainer = SharyBlack,
-    secondary = lerp(SharyMilk, SharyBlack, 0.08f),
-    onSecondary = SharyBlack,
-    background = SharyMilk,
-    onBackground = SharyBlack,
-    surface = SharyMilk,
-    onSurface = SharyBlack,
-    surfaceVariant = lerp(SharyMilk, SharyBlack, 0.06f),
-    onSurfaceVariant = SharyBlack.copy(alpha = 0.68f),
-    outline = SharyBlack.copy(alpha = 0.14f)
+    primary = SharyInk,
+    onPrimary = SharyPaper,
+    primaryContainer = SharyPaperDim,
+    onPrimaryContainer = SharyInk,
+    secondary = SharyPaperDim,
+    onSecondary = SharyInk,
+    background = SharyPaper,
+    onBackground = SharyInk,
+    surface = SharyWhite,
+    onSurface = SharyInk,
+    surfaceVariant = SharyPaperDim,
+    onSurfaceVariant = SharyInkMuted,
+    outline = SharyContour
 )
 
-// Точка доступа к полупрозрачной монохромной палитре SHARY из любого Composable
+// Точка доступа к монохромной палитре SHARY из любого Composable
 object SharyThemeTokens {
     val surfaces: SharySurfacePalette
         @Composable
@@ -55,7 +56,8 @@ object SharyThemeTokens {
         get() = LocalSharySurfacePalette.current
 }
 
-// Корневая обёртка темы SHARY с поддержкой 3 режимов: Тёмная, Серая (текущая) и Светлая
+// Корневая обёртка темы SHARY с поддержкой 3 режимов: Тёмная, Серая и Светлая.
+// Все тексты по умолчанию используют шрифт Inter (см. LocalSharyTextStyle).
 @Composable
 fun SharyTheme(
     darkTheme: Boolean = true,
@@ -86,9 +88,20 @@ fun SharyTheme(
         }
     }
 
-    CompositionLocalProvider(LocalSharySurfacePalette provides surfacePalette) {
+    val defaultTextStyle = TextStyle(
+        fontFamily = SharyFontFamily,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Normal
+    )
+
+    CompositionLocalProvider(
+        LocalSharySurfacePalette provides surfacePalette,
+        LocalSharyTextStyle provides defaultTextStyle,
+        // Единый шрифт Inter для всех Text() в приложении (Material3 читает LocalTextStyle)
+        LocalTextStyle provides defaultTextStyle
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
+            typography = SharyTypography,
             content = content
         )
     }

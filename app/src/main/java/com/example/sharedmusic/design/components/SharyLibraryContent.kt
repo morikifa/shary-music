@@ -65,7 +65,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sharedmusic.R
 import com.example.sharedmusic.design.navigation.MAX_RECENT_SEARCH_ENTRIES
+import com.example.sharedmusic.design.theme.SharyComic
 import com.example.sharedmusic.design.theme.SharyDimens
+import com.example.sharedmusic.design.theme.SharyFontFamily
 import com.example.sharedmusic.design.theme.SharyThemeTokens
 import com.example.sharedmusic.logic.model.Song
 import java.util.Locale
@@ -320,10 +322,10 @@ private fun MergedSearchHeaderBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(SharyDimens.SubTabBarHeight)
-            .clip(shape)
+            .comicShadow(shape).clip(shape)
             .background(surfaces.songRowFill)
             .border(
-                width = SharyDimens.GlassBorderWidth,
+                width = SharyComic.ContourBold,
                 color = surfaces.songRowBorder,
                 shape = shape
             )
@@ -347,6 +349,7 @@ private fun MergedSearchHeaderBar(
                 onValueChange = onQueryChange,
                 singleLine = true,
                 textStyle = TextStyle(
+                    fontFamily = SharyFontFamily,
                     color = surfaces.textPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Normal
@@ -524,7 +527,7 @@ private fun RecentSearchesSection(
                         scaleX = s
                         scaleY = s
                     }
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .clickable(
                         interactionSource = clearInteraction,
                         indication = null,
@@ -544,7 +547,7 @@ private fun RecentSearchBrickChip(
     onRemove: () -> Unit
 ) {
     val surfaces = SharyThemeTokens.surfaces
-    val chipShape = RoundedCornerShape(6.dp)
+    val chipShape = RoundedCornerShape(12.dp)
     val needsCharFade = text.length > MAX_RECENT_VISIBLE_CHARS
     val clippedText = if (needsCharFade) text.take(MAX_RECENT_VISIBLE_CHARS) else text
 
@@ -576,10 +579,10 @@ private fun RecentSearchBrickChip(
     Row(
         modifier = Modifier
             .height(27.dp)
-            .clip(chipShape)
+            .comicShadow(chipShape).clip(chipShape)
             .background(surfaces.recentChipFill)
             .border(
-                width = SharyDimens.GlassBorderWidth,
+                width = SharyComic.ContourBold,
                 color = surfaces.songRowBorder,
                 shape = chipShape
             )
@@ -676,12 +679,12 @@ private fun LibrarySubTabButton(
                 role = Role.Tab
                 selected = isSelected
             }
-            .clip(tabShape)
+            .comicShadow(tabShape).clip(tabShape)
             .drawBehind {
                 drawRect(color = containerColorState.value)
             }
             .border(
-                width = SharyDimens.GlassBorderWidth,
+                width = SharyComic.ContourBold,
                 color = surfaces.songRowBorder,
                 shape = tabShape
             )
@@ -745,12 +748,12 @@ private fun SharySongRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(rowShape)
+            .comicShadow(rowShape).clip(rowShape)
             .drawBehind {
                 drawRect(color = rowBackgroundState.value)
             }
             .border(
-                width = SharyDimens.GlassBorderWidth,
+                width = SharyComic.ContourBold,
                 color = surfaces.songRowBorder,
                 shape = rowShape
             )
@@ -761,7 +764,7 @@ private fun SharySongRow(
         Box(
             modifier = Modifier
                 .size(SharyDimens.SongCoverSize)
-                .clip(coverShape)
+                .comicShadow(coverShape).clip(coverShape)
                 .background(surfaces.placeholderCoverFill),
             contentAlignment = Alignment.Center
         ) {
@@ -792,7 +795,7 @@ private fun SharySongRow(
                 text = song.title,
                 color = surfaces.textPrimary,
                 fontSize = 14.sp,
-                fontWeight = if (isCurrentSong) FontWeight.SemiBold else FontWeight.Medium,
+                fontWeight = if (isCurrentSong) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

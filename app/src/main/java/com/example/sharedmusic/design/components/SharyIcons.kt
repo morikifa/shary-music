@@ -34,9 +34,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.dp
 import com.example.sharedmusic.design.navigation.SharyTab
-import com.example.sharedmusic.design.theme.SharyBlack
 import com.example.sharedmusic.design.theme.SharyDimens
-import com.example.sharedmusic.design.theme.SharyMilk
 import com.example.sharedmusic.design.theme.SharyThemeTokens
 import com.example.sharedmusic.R
 import kotlin.math.PI
@@ -1717,6 +1715,7 @@ fun SharyAlertDotIcon(
     tint: Color,
     modifier: Modifier = Modifier.size(12.dp)
 ) {
+    val surfaces = SharyThemeTokens.surfaces
     Canvas(modifier = modifier) {
         val u = size.minDimension / 24f
         drawCircle(
@@ -1724,7 +1723,7 @@ fun SharyAlertDotIcon(
             radius = 11.4f * u,
             center = Offset(12f * u, 12f * u)
         )
-        val markColor = Color.Black.copy(alpha = 0.86f)
+        val markColor = surfaces.playerAccent
         drawLine(
             color = markColor,
             start = Offset(12f * u, 6.2f * u),
@@ -1850,7 +1849,7 @@ fun SharyHeartButton(
         pressedScale = 1.14f
     )
     // Контрастный цвет сердца: молоко в тёмных темах, угольный в светлой
-    val activeHeartColor = if (surfaces.isLight) SharyBlack else SharyMilk
+    val activeHeartColor = surfaces.playerAccent
     val heartTint by animateColorAsState(
         targetValue = if (isFavorite) activeHeartColor else surfaces.navIconInactive,
         animationSpec = tween(130),
