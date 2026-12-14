@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.example.sharedmusic.design.theme.SharyComic
 import com.example.sharedmusic.design.theme.SharyDimens
+import com.example.sharedmusic.design.theme.SharyThemeTokens
 import kotlin.math.max
 
 // Быстрая и отзывчивая пружина масштабирования значков при нажатии/выборе.
