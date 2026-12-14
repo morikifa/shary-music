@@ -43,9 +43,12 @@ import com.example.sharedmusic.design.components.SharyBottomArea
 import com.example.sharedmusic.design.components.SharyLibraryContent
 import com.example.sharedmusic.design.components.SharyMiddleArea
 import com.example.sharedmusic.design.components.SharyRoomTransportRow
+import com.example.sharedmusic.design.components.comicShadow
+import com.example.sharedmusic.design.components.comicShadow
 import com.example.sharedmusic.design.components.SharyTopArea
 import com.example.sharedmusic.design.components.SharyVinylPlayerContent
 import com.example.sharedmusic.design.navigation.SharyTab
+import com.example.sharedmusic.design.theme.SharyComic
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyTheme
 import com.example.sharedmusic.design.theme.SharyThemeTokens
@@ -409,9 +412,11 @@ fun SharyShellScreen(
                             start = 24.dp,
                             end = 24.dp
                         )
-                        .clip(RoundedCornerShape(10.dp))
+                        .comicShadow(RoundedCornerShape(12.dp))
+                        .comicShadow(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(surfaces.dialogFill)
-                        .border(1.dp, surfaces.dialogBorder, RoundedCornerShape(10.dp))
+                        .border(SharyComic.ContourThin, surfaces.dialogBorder, RoundedCornerShape(12.dp))
                         .padding(horizontal = 16.dp, vertical = 9.dp)
                 ) {
                     Text(

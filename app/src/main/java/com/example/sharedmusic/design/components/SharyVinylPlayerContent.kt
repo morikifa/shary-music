@@ -96,9 +96,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sharedmusic.R
-import com.example.sharedmusic.design.theme.SharyBlack
+import com.example.sharedmusic.design.theme.SharyComic
 import com.example.sharedmusic.design.theme.SharyDimens
-import com.example.sharedmusic.design.theme.SharyMilk
 import com.example.sharedmusic.design.theme.SharyThemeTokens
 import com.example.sharedmusic.logic.model.Song
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -168,7 +167,7 @@ fun SharyVinylPlayerContent(
 
     val pagerState = rememberPagerState(
         initialPage = selectedIndex,
-        pageCount = { songs.size }
+        pageCount = { songs.size.coerceAtLeast(1) }
     )
     val coroutineScope = rememberCoroutineScope()
     var programmaticScrollCount by remember { mutableIntStateOf(0) }
@@ -189,7 +188,7 @@ fun SharyVinylPlayerContent(
     LaunchedEffect(pagerState, songs) {
         snapshotFlow { pagerState.settledPage }.collect { page ->
             if (programmaticScrollCount == 0 && page in songs.indices) {
-                val settled = songs[page]
+                val settled = songs.getOrNull(page) ?: return@collect
                 if (settled.id != latestSelectedId) {
                     latestOnSelectOnly(settled)
                 }
@@ -266,7 +265,7 @@ fun SharyVinylPlayerContent(
                         text = displayedSong.title,
                         color = surfaces.textPrimary,
                         fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Clip
@@ -685,11 +684,11 @@ private fun SharySpinningVinylDisc(
                 )
 
                 val rimBrush = Brush.sweepGradient(
-                    0.0f to SharyMilk.copy(alpha = 0.06f),
-                    0.18f to SharyMilk.copy(alpha = 0.24f),
-                    0.36f to SharyMilk.copy(alpha = 0.05f),
-                    0.68f to SharyMilk.copy(alpha = 0.20f),
-                    1.0f to SharyMilk.copy(alpha = 0.06f),
+                    0.0f to surfaces.textPrimary.copy(alpha = 0.06f),
+                    0.18f to surfaces.textPrimary.copy(alpha = 0.24f),
+                    0.36f to surfaces.textPrimary.copy(alpha = 0.05f),
+                    0.68f to surfaces.textPrimary.copy(alpha = 0.20f),
+                    1.0f to surfaces.textPrimary.copy(alpha = 0.06f),
                     center = Offset(cx, cy)
                 )
 
@@ -736,8 +735,8 @@ private fun SharySpinningVinylDisc(
                 .fillMaxSize(0.33f)
                 .clip(CircleShape)
                 .border(
-                    width = 1.dp,
-                    color = SharyMilk.copy(alpha = 0.18f),
+                    width = SharyComic.ContourThin,
+                    color = surfaces.vinylGrooveStroke.copy(alpha = 0.18f),
                     shape = CircleShape
                 ),
             contentAlignment = Alignment.Center
@@ -770,8 +769,8 @@ private fun SharySpinningVinylDisc(
                     contentAlignment = Alignment.Center
                 ) {
                     SharyLogoMark(
-                        primaryColor = SharyMilk.copy(alpha = 0.46f),
-                        secondaryColor = SharyMilk.copy(alpha = 0.70f),
+                        primaryColor = surfaces.textPrimary.copy(alpha = 0.46f),
+                        secondaryColor = surfaces.textPrimary.copy(alpha = 0.70f),
                         modifier = Modifier.fillMaxSize(0.64f)
                     )
                 }
@@ -785,8 +784,8 @@ private fun SharySpinningVinylDisc(
                 .clip(CircleShape)
                 .background(discColor)
                 .border(
-                    width = 1.dp,
-                    color = SharyMilk.copy(alpha = 0.22f),
+                    width = SharyComic.ContourThin,
+                    color = surfaces.textPrimary.copy(alpha = 0.22f),
                     shape = CircleShape
                 )
         )
@@ -1235,40 +1234,11 @@ internal fun MiniSongPlateCard(
         pressedScale = 1.06f
     )
 
-    val plateBrush = remember(isCentered, surfaces.isLight) {
-        if (surfaces.isLight) {
-            if (isCentered) {
-                Brush.linearGradient(
-                    colors = listOf(
-                        lerp(SharyMilk, SharyBlack, 0.17f).copy(alpha = 0.94f),
-                        lerp(SharyMilk, SharyBlack, 0.09f).copy(alpha = 0.90f)
-                    )
-                )
-            } else {
-                Brush.linearGradient(
-                    colors = listOf(
-                        lerp(SharyMilk, SharyBlack, 0.10f).copy(alpha = 0.82f),
-                        lerp(SharyMilk, SharyBlack, 0.05f).copy(alpha = 0.76f)
-                    )
-                )
-            }
-        } else {
-            if (isCentered) {
-                Brush.linearGradient(
-                    colors = listOf(
-                        lerp(SharyBlack, SharyMilk, 0.34f).copy(alpha = 0.90f),
-                        lerp(SharyBlack, SharyMilk, 0.56f).copy(alpha = 0.84f)
-                    )
-                )
-            } else {
-                Brush.linearGradient(
-                    colors = listOf(
-                        lerp(SharyBlack, SharyMilk, 0.24f).copy(alpha = 0.76f),
-                        lerp(SharyBlack, SharyMilk, 0.10f).copy(alpha = 0.72f)
-                    )
-                )
-            }
-        }
+    val plateBrush = remember(isCentered, surfaces.songRowFill, surfaces.songRowActiveFill) {
+        val fill = if (isCentered) surfaces.songRowActiveFill else surfaces.songRowFill
+        Brush.linearGradient(
+            colors = listOf(fill.copy(alpha = if (isCentered) 0.96f else 0.84f), fill.copy(alpha = 0.72f))
+        )
     }
 
     val borderColor = when {
@@ -1284,10 +1254,10 @@ internal fun MiniSongPlateCard(
                 scaleX = s
                 scaleY = s
             }
-            .clip(shape)
+            .comicShadow(shape).clip(shape)
             .background(brush = plateBrush)
             .border(
-                width = SharyDimens.GlassBorderWidth,
+                width = SharyComic.ContourBold,
                 color = borderColor,
                 shape = shape
             )
@@ -1308,7 +1278,7 @@ internal fun MiniSongPlateCard(
                     .padding(top = 2.dp)
                     .weight(1f, fill = false)
                     .aspectRatio(1f)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(surfaces.placeholderCoverFill),
                 contentAlignment = Alignment.Center
             ) {
@@ -1411,16 +1381,16 @@ private fun BoxScope.MiniPlateStatusOverlay(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.26f))
+                        .background(surfaces.comicShadow.copy(alpha = 0.26f))
                 )
                 if (badge == MiniPlateBadge.UPLOAD_PENDING) {
                     SharyUploadToRoomIcon(
-                        tint = SharyMilk.copy(alpha = 0.92f),
+                        tint = surfaces.textPrimary.copy(alpha = 0.92f),
                         modifier = Modifier.size(28.dp)
                     )
                 } else {
                     SharyReceiveFileIcon(
-                        tint = SharyMilk.copy(alpha = 0.92f),
+                        tint = surfaces.textPrimary.copy(alpha = 0.92f),
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -1433,12 +1403,12 @@ private fun BoxScope.MiniPlateStatusOverlay(
                     .align(Alignment.TopEnd)
                     .padding(2.dp)
                     .size(18.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color.Black.copy(alpha = 0.42f)),
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(surfaces.comicShadow.copy(alpha = 0.42f)),
                 contentAlignment = Alignment.Center
             ) {
                 SharyTogetherPeopleIcon(
-                    tint = SharyMilk.copy(alpha = 0.94f),
+                    tint = surfaces.textPrimary.copy(alpha = 0.94f),
                     modifier = Modifier.size(13.dp)
                 )
             }
@@ -1459,7 +1429,7 @@ internal fun RightToLeftFadingSongTitle(
     fontWeight: FontWeight = FontWeight.Medium
 ) {
     val density = LocalDensity.current
-    val speedPxPerSec = with(density) { 26.dp.toPx() }
+    val speedPxPerSec = with(density) { 46.dp.toPx() }
 
     var boxWidthPx by remember { mutableFloatStateOf(0f) }
     var textWidthPx by remember { mutableFloatStateOf(0f) }
@@ -1469,7 +1439,9 @@ internal fun RightToLeftFadingSongTitle(
     // Раньше бесконечный цикл кадров крутился всегда — это грело устройство и давало лаги.
     val needsMarquee = textWidthPx > boxWidthPx + 1f
 
-    // Маркиза двигается ~30 раз в секунду вместо 60+: визуально плавно, а кадров CPU/GPU вдвое меньше
+    // Маркиза двигается ~30 раз в секунду вместо 60+: визуально плавно, а кадров CPU/GPU вдвое меньше.
+    // ВАЖНО: дельта времени считается от последнего РЕАЛЬНО применённого кадра,
+    // иначе скорость движения падала бы вдвое (кадр пропускается, а время — нет).
     val marqueeFrameIntervalNanos = 33_000_000L
 
     LaunchedEffect(title, boxWidthPx, textWidthPx, needsMarquee) {
@@ -1481,17 +1453,17 @@ internal fun RightToLeftFadingSongTitle(
         val wrapRight = boxWidthPx
         val endLeft = -textWidthPx
 
-        var lastNanos = 0L
         var lastAppliedNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->
-                if (lastNanos != 0L && frameNanos - lastAppliedNanos >= marqueeFrameIntervalNanos) {
-                    val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                if (lastAppliedNanos == 0L) {
+                    lastAppliedNanos = frameNanos
+                } else if (frameNanos - lastAppliedNanos >= marqueeFrameIntervalNanos) {
+                    val dt = ((frameNanos - lastAppliedNanos) / 1_000_000_000f).coerceIn(0f, 0.10f)
                     val next = offsetX.floatValue - speedPxPerSec * dt
                     offsetX.floatValue = if (next < endLeft) wrapRight else next
                     lastAppliedNanos = frameNanos
                 }
-                lastNanos = frameNanos
             }
         }
     }

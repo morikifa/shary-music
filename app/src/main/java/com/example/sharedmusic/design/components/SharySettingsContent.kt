@@ -51,6 +51,7 @@ import com.example.sharedmusic.design.navigation.AppSettingsState
 import com.example.sharedmusic.design.navigation.EQ_BAND_LABELS
 import com.example.sharedmusic.design.navigation.EqPreset
 import com.example.sharedmusic.design.navigation.VibeMotionLevel
+import com.example.sharedmusic.design.theme.SharyComic
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyThemeTokens
 import java.util.Locale
@@ -85,7 +86,7 @@ fun SharySettingsContent(
             text = "Настройки",
             color = surfaces.textPrimary,
             fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
         )
 
@@ -324,7 +325,7 @@ fun SharySettingsContent(
                         },
                         color = if (sleepTimerRemainingSec > 0) surfaces.textPrimary else surfaces.textSecondary,
                         fontSize = 11.sp,
-                        fontWeight = if (sleepTimerRemainingSec > 0) FontWeight.SemiBold else FontWeight.Normal
+                        fontWeight = if (sleepTimerRemainingSec > 0) FontWeight.Bold else FontWeight.Normal
                     )
                 }
 
@@ -365,13 +366,13 @@ fun SharySettingsContent(
                         text = "Нет",
                         color = if (settings.sleepTimerMinutes == 0) surfaces.textPrimary else surfaces.textSecondary,
                         fontSize = 11.sp,
-                        fontWeight = if (settings.sleepTimerMinutes == 0) FontWeight.SemiBold else FontWeight.Normal
+                        fontWeight = if (settings.sleepTimerMinutes == 0) FontWeight.Bold else FontWeight.Normal
                     )
                     Text(
                         text = "120 мин",
                         color = if (settings.sleepTimerMinutes >= 120) surfaces.textPrimary else surfaces.textSecondary,
                         fontSize = 11.sp,
-                        fontWeight = if (settings.sleepTimerMinutes >= 120) FontWeight.SemiBold else FontWeight.Normal
+                        fontWeight = if (settings.sleepTimerMinutes >= 120) FontWeight.Bold else FontWeight.Normal
                     )
                 }
             }
@@ -445,12 +446,12 @@ private fun SettingsSectionCard(
     content: @Composable () -> Unit
 ) {
     val surfaces = SharyThemeTokens.surfaces
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(18.dp)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
+            .comicShadow(shape).clip(shape)
             .background(surfaces.songRowFill)
             .border(SharyDimens.GlassBorderWidth, surfaces.songRowBorder, shape)
             .padding(12.dp),
@@ -460,7 +461,7 @@ private fun SettingsSectionCard(
             text = title,
             color = surfaces.textSecondary,
             fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.Bold
         )
         content()
     }
@@ -489,7 +490,7 @@ private fun SettingsToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable { onCheckedChange(!checked) }
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -543,12 +544,12 @@ private fun MonochromeSwitch(
         modifier = Modifier
             .width(46.dp)
             .height(26.dp)
-            .clip(RoundedCornerShape(13.dp))
+            .comicShadow(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
             .background(trackColor)
             .border(
-                width = 1.dp,
+                width = SharyComic.ContourThin,
                 color = if (checked) surfaces.textPrimary.copy(alpha = 0.28f) else surfaces.fieldBorder,
-                shape = RoundedCornerShape(13.dp)
+                shape = RoundedCornerShape(18.dp)
             )
             .clickable { onCheckedChange(!checked) }
             .padding(horizontal = 3.dp),
@@ -571,14 +572,14 @@ private fun CompactOptionChip(
     onClick: () -> Unit
 ) {
     val surfaces = SharyThemeTokens.surfaces
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = modifier
             .height(32.dp)
-            .clip(shape)
+            .comicShadow(shape).clip(shape)
             .background(if (selected) surfaces.playerAccent else surfaces.fieldFill)
             .border(
-                width = 1.dp,
+                width = SharyComic.ContourThin,
                 color = if (selected) surfaces.textPrimary.copy(alpha = 0.28f) else surfaces.fieldBorder,
                 shape = shape
             )
@@ -590,7 +591,7 @@ private fun CompactOptionChip(
             text = label,
             color = if (selected) surfaces.onAccent else surfaces.textPrimary,
             fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
