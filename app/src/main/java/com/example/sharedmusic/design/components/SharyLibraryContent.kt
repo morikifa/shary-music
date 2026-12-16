@@ -79,6 +79,9 @@ private enum class LibraryFilterTab {
 
 private const val MAX_RECENT_VISIBLE_CHARS = 30
 
+private fun stableLibrarySongKey(song: Song): String =
+    if (song.id.isNotBlank()) "id:${song.id}" else "uri:${song.uri}"
+
 // Содержимое списка треков в 1-м окне (Библиотека):
 // - при вводе текста в поиске слева от лупы появляются крестик очистки и вертикальная чёрточка;
 // - недавние слова (до 12 шт., новые вытесняют старые) имеют ширину по размеру самого слова с крестиком и складываются «кирпичиками» построчно.
@@ -116,9 +119,10 @@ fun SharyLibraryContent(
     }
     val setSortMode: (SongSortMode) -> Unit = { mode -> sortModeName = mode.name }
 
-    // Защита от повторяющихся ID: LazyColumn с одинаковыми ключами выбрасывает IllegalArgumentException
+    // Защита от повторяющихся ID/URI: LazyColumn падает с IllegalArgumentException при совпавших
+    // ключах; это особенно заметно, когда по кнопке поиска заново показывается полный список.
     val uniqueSongs = remember(songs) {
-        songs.distinctBy { song -> if (song.id.isNotBlank()) "id:${song.id}" else "uri:${song.uri}" }
+        songs.distinctBy(::stableLibrarySongKey)
     }
     val safeRecentSearches = remember(recentSearches) {
         recentSearches.asSequence()
@@ -258,7 +262,7 @@ fun SharyLibraryContent(
             ) {
                 items(
                     items = displayedSongs,
-                    key = { song -> song.id.ifBlank { song.uri.toString() } }
+                    key = { song -> stableLibrarySongKey(song) }
                 ) { song ->
                     SharySongRow(
                         song = song,

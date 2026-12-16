@@ -1532,7 +1532,6 @@ private fun SharyActiveRoomPlayerView(
                                     val scale = 1.0f - 0.14f * dist
                                     scaleX = scale
                                     scaleY = scale
-                                    alpha = 1.0f - 0.18f * dist.coerceAtMost(1f)
                                 }
                         )
                     }
@@ -1553,7 +1552,7 @@ private fun SharyActiveRoomPlayerView(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Кружок с лупой: слева от значка добавления музыки (для всех участников)

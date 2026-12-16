@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sharedmusic.design.theme.SharyComic
+import com.example.sharedmusic.design.theme.SharyContour
 import com.example.sharedmusic.design.theme.SharyFontFamily
 import com.example.sharedmusic.design.theme.SharyThemeTokens
 import com.example.sharedmusic.design.theme.SharyText
@@ -69,8 +70,12 @@ fun Modifier.comicShadow(
     offset: Dp = SharyComic.ShadowOffset,
     color: Color = SharyThemeTokens.surfaces.comicShadow
 ): Modifier {
+    val surfaces = SharyThemeTokens.surfaces
     return this.drawWithCache {
         val shift = offset.toPx()
+        val darkDualContour = !surfaces.isLight && color != SharyContour
+        val blackRimOffset = SharyComic.ContourThin.toPx()
+        val doubledContourWidth = (SharyComic.ContourHero + SharyComic.ContourThin).toPx()
         val outline = shape.createOutline(size, layoutDirection, this)
         val outlinePath = Path().apply {
             when (outline) {
@@ -80,6 +85,18 @@ fun Modifier.comicShadow(
             }
         }
         onDrawBehind {
+            if (darkDualContour) {
+                // В тёмной теме белая обводка/тень сливаются с соседними панелями.
+                // Подкладываем графитово-чёрный внешний контур и чёрный край под светлой тенью.
+                drawPath(
+                    path = outlinePath,
+                    color = SharyContour,
+                    style = Stroke(width = doubledContourWidth)
+                )
+                translate(left = shift + blackRimOffset, top = shift + blackRimOffset) {
+                    drawPath(path = outlinePath, color = SharyContour)
+                }
+            }
             translate(left = shift, top = shift) {
                 drawPath(path = outlinePath, color = color)
             }

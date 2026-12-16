@@ -299,6 +299,9 @@ fun SharyVinylPlayerContent(
                     val next = (vinylRotationDeg.floatValue + deltaDeg) % 360f
                     vinylRotationDeg.floatValue = if (next < 0f) next + 360f else next
                 },
+                onSetRotationForFraction = { fraction ->
+                    vinylRotationDeg.floatValue = (fraction.coerceIn(0f, 1f) * 360f) % 360f
+                },
                 onSeekToMs = { targetMs -> onSeekSelectedSong(displayedSong, targetMs) },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -850,6 +853,7 @@ private fun PlayerTimelineSection(
     isSelectedSongCurrent: Boolean,
     fallbackDurationMs: Long,
     onScrubRotateDegrees: (Float) -> Unit,
+    onSetRotationForFraction: (Float) -> Unit,
     onSeekToMs: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -870,6 +874,7 @@ private fun PlayerTimelineSection(
     val latestTotalDuration by rememberUpdatedState(totalDurationMs)
     val latestOnSeek by rememberUpdatedState(onSeekToMs)
     val latestOnRotate by rememberUpdatedState(onScrubRotateDegrees)
+    val latestSetRotation by rememberUpdatedState(onSetRotationForFraction)
 
     val currentPosMs = when {
         isDragging -> (dragFraction * totalDurationMs).toLong()
@@ -899,6 +904,9 @@ private fun PlayerTimelineSection(
                         val frac = (offset.x / barWidthPx).coerceIn(0f, 1f)
                         val dur = latestTotalDuration
                         if (dur > 0L) {
+                            // Тап задаёт и позицию, и соответствующий угол пластинки:
+                            // 0–100% трека отображаются на 0–360°, а непрерывное вращение при игре сохраняется.
+                            latestSetRotation(frac)
                             latestOnSeek((frac * dur).toLong())
                         }
                     }

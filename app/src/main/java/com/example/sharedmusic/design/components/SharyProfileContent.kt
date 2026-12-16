@@ -457,8 +457,8 @@ private fun CenteredSongMetadataCard(
 
     Column(
         modifier = Modifier
-            .align(Alignment.CenterHorizontally)
-            .fillMaxWidth(0.98f)
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp)
             .comicShadow(shape).clip(shape)
             .background(surfaces.songRowFill)
             .border(SharyDimens.GlassBorderWidth, surfaces.songRowBorder, shape)

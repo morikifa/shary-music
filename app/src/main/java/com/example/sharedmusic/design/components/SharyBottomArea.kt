@@ -52,7 +52,6 @@ import com.example.sharedmusic.R
 import com.example.sharedmusic.design.navigation.SharyTab
 import com.example.sharedmusic.design.theme.SharyComic
 import com.example.sharedmusic.design.theme.SharyDimens
-import com.example.sharedmusic.design.theme.SharyContour
 import com.example.sharedmusic.design.theme.SharyThemeTokens
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -244,7 +243,7 @@ fun SharyBottomArea(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .size(addButtonSize)
-                    .comicShadow(shape = CircleShape, offset = centerShadowBy.value, color = surfaces.comicShadow)
+                    .comicShadow(shape = CircleShape, offset = centerShadowBy.value, color = surfaces.addCircleContainer)
                     .graphicsLayer {
                         val s = centerScaleState.value
                         scaleX = s
@@ -260,7 +259,7 @@ fun SharyBottomArea(
                     .background(centerContainerColorState.value)
                     .border(
                         SharyComic.ContourHero,
-                        if (surfaces.isLight) surfaces.textPrimary else SharyContour,
+                        surfaces.onAccent,
                         CircleShape
                     )
                     .clickable(

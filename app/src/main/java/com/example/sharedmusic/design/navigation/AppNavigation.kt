@@ -644,17 +644,26 @@ fun AppNavigation() {
                 }
             },
             onTopSearchClick = {
-                if (selectedTab != SharyTab.LIBRARY) {
-                    selectedTab = SharyTab.LIBRARY
-                    isLibraryPlayerOpen = false
-                    isSearchActive = true
-                } else if (isLibraryPlayerOpen) {
-                    isLibraryPlayerOpen = false
-                    isSearchActive = true
-                } else if (isSearchActive) {
-                    closeSearchCleanly()
-                } else {
-                    isSearchActive = true
+                when {
+                    selectedTab != SharyTab.LIBRARY -> {
+                        // Сначала сбрасываем состояние других экранов, затем открываем библиотеку.
+                        // Это не даёт параллельно открытому поиску комнаты сохранить старое состояние.
+                        isRoomSearchOpen = false
+                        isLibraryPlayerOpen = false
+                        searchQuery = ""
+                        isSearchActive = true
+                        selectedTab = SharyTab.LIBRARY
+                    }
+                    isLibraryPlayerOpen -> {
+                        isLibraryPlayerOpen = false
+                        searchQuery = ""
+                        isSearchActive = true
+                    }
+                    isSearchActive -> closeSearchCleanly()
+                    else -> {
+                        searchQuery = ""
+                        isSearchActive = true
+                    }
                 }
             },
             activeRoomCode = activeRoomCode,
