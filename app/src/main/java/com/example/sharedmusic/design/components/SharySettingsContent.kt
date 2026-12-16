@@ -543,8 +543,8 @@ private fun MonochromeSwitch(
 
     Box(
         modifier = Modifier
-            .width(42.dp)
-            .height(26.dp)
+            .width(38.dp)
+            .height(24.dp)
             .comicShadow(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
             .background(trackColor)
             .border(
@@ -558,7 +558,7 @@ private fun MonochromeSwitch(
     ) {
         Box(
             modifier = Modifier
-                .size(20.dp)
+                .size(18.dp)
                 .clip(CircleShape)
                 .background(thumbColor)
         )
@@ -618,12 +618,12 @@ private fun EqualizerVerticalBandSlider(
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(52.dp)
+        modifier = Modifier.width(46.dp)
     ) {
         Text(
             text = "$dbText дБ",
             color = if (enabled) surfaces.textPrimary else surfaces.textSecondary,
-            fontSize = 10.sp,
+            fontSize = 9.sp,
             maxLines = 1,
             textAlign = TextAlign.Center
         )
@@ -632,8 +632,8 @@ private fun EqualizerVerticalBandSlider(
 
         Canvas(
             modifier = Modifier
-                .width(34.dp)
-                .height(112.dp)
+                .width(30.dp)
+                .height(96.dp)
                 .onSizeChanged { sliderHeightPx = it.height.toFloat().coerceAtLeast(1f) }
                 .pointerInput(Unit) {
                     detectTapGestures { pos ->
@@ -698,7 +698,7 @@ private fun EqualizerVerticalBandSlider(
         Text(
             text = frequencyLabel,
             color = surfaces.textSecondary,
-            fontSize = 10.sp,
+            fontSize = 9.sp,
             maxLines = 1,
             textAlign = TextAlign.Center
         )

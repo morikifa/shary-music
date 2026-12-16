@@ -430,6 +430,7 @@ private fun ChatMessageRow(
 fun SharyAdminSelfSettingsDialog(
     extendedRoom: RoomExtendedController,
     onRoomDeleted: () -> Unit,
+    onOpenPersonalSettings: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val surfaces = SharyThemeTokens.surfaces
@@ -612,6 +613,13 @@ fun SharyAdminSelfSettingsDialog(
                     filled = false,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = { confirmDeleteRoom = true }
+                )
+                // Личные настройки главного админа (уведомления, автозагрузка, синхронизация)
+                MonochromeActionPill(
+                    text = "Мои личные настройки",
+                    filled = false,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onOpenPersonalSettings
                 )
             } else {
                 Column(

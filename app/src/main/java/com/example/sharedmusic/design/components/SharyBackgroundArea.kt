@@ -60,7 +60,9 @@ fun SharyBackgroundArea(
                         val w = size.width
                         val h = size.height
 
-                        // Полутоновые точки и большие подвижные «пятна» вместо колец.
+                        // Полутоновые точки и большие подвижные «пятна» (как у долматинца):
+                        // движутся в РАЗНЫХ направлениях, отскакивают от краёв и меняют форму.
+                        // Видны сквозь панели, так как интерфейс полупрозрачен на 10–15%.
                         drawHalftoneDots(
                             color = ink.copy(alpha = 0.055f),
                             stepPx = step,
@@ -70,16 +72,28 @@ fun SharyBackgroundArea(
                         val patchColors = listOf(
                             surfaces.vibeMidSilk.copy(alpha = 0.32f),
                             surfaces.vibeRayGlow.copy(alpha = 0.26f),
-                            surfaces.vibeDeepAura.copy(alpha = 0.20f)
+                            surfaces.vibeDeepAura.copy(alpha = 0.22f),
+                            surfaces.vibeMidSilk.copy(alpha = 0.20f),
+                            surfaces.vibeRayGlow.copy(alpha = 0.18f),
+                            surfaces.vibeBrightCrest.copy(alpha = 0.10f),
+                            surfaces.vibeDeepAura.copy(alpha = 0.16f)
                         )
-                        for (index in 0..2) {
-                            val phase = phi * (0.26f + index * 0.045f) + index * 2.1f
-                            val cx = w * (0.20f + index * 0.30f) + w * 0.12f * kotlin.math.sin(phase)
-                            val cy = h * (0.18f + index * 0.28f) + h * 0.10f * kotlin.math.cos(phase * 0.72f)
-                            val rx = w * (0.19f + 0.025f * kotlin.math.sin(phase * 1.3f))
-                            val ry = h * (0.105f + 0.018f * kotlin.math.cos(phase * 1.1f)) * (1f + pulse * 0.04f)
+                        for (index in 0..6) {
+                            // У каждого пятна своя скорость и фаза по X и Y:
+                            // синусы дают естественный «отскок» от краёв экрана в обе стороны
+                            val speedX = 0.15f + (index % 3) * 0.065f
+                            val speedY = 0.10f + (index % 4) * 0.05f
+                            val phaseX = phi * speedX + index * 1.37f
+                            val phaseY = phi * speedY + index * 2.11f
+                            val cx = w * (0.5f + 0.44f * kotlin.math.sin(phaseX))
+                            val cy = h * (0.5f + 0.44f * kotlin.math.sin(phaseY))
+                            // Форма «сплющивается» и вытягивается по ходу движения — пятна живые
+                            val baseR = w * (0.15f + 0.045f * (index % 3))
+                            val rx = baseR * (1f + 0.24f * kotlin.math.sin(phaseX * 1.6f + index))
+                            val ry = baseR * (0.62f + 0.20f * kotlin.math.cos(phaseY * 1.4f + index)) *
+                                (1f + pulse * 0.05f)
                             drawPath(
-                                path = movingComicPatch(cx, cy, rx, ry, phase),
+                                path = movingComicPatch(cx, cy, rx, ry, phaseX + phaseY),
                                 color = patchColors[index]
                             )
                         }

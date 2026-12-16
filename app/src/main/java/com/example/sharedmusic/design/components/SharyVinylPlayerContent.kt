@@ -155,7 +155,9 @@ fun SharyVinylPlayerContent(
         }
     }
     val displayedSong = songs[selectedIndex]
-    val displayedMeta = metadataMap[displayedSong.id] ?: rememberSongExtraMetadata(displayedSong).value
+    // Хук метаданных — БЕЗУСЛОВНО (условный вызов меняет структуру композиции и роняет приложение)
+    val rememberedDisplayedMeta = rememberSongExtraMetadata(displayedSong).value
+    val displayedMeta = metadataMap[displayedSong.id] ?: rememberedDisplayedMeta
     val isSelectedSongCurrent = displayedSong.id == currentSongId
     val isSelectedPlaying = isSelectedSongCurrent && isPlaying
     val isFavorite = displayedSong.id in favoriteSongIds
@@ -331,7 +333,9 @@ fun SharyVinylPlayerContent(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(SharyDimens.PlayerMiniPlateSize + SharyDimens.PlayerMiniPlateArchLift + 6.dp),
+                    // + ShadowOffset в высоту и снизу — жёсткая тень крайних плашек больше не обрезается
+                    .height(SharyDimens.PlayerMiniPlateSize + SharyDimens.PlayerMiniPlateArchLift + 6.dp + SharyComic.ShadowOffset)
+                    .padding(bottom = SharyComic.ShadowOffset),
                 contentAlignment = Alignment.BottomCenter
             ) {
                 val plateSize = SharyDimens.PlayerMiniPlateSize
@@ -892,7 +896,17 @@ private fun PlayerTimelineSection(
     val timelineDesc = stringResource(R.string.player_timeline_description)
     val activeThumb = isDragging || externalScratchMs != null
 
-    Column(modifier = modifier) {
+    // Таймлайн оформлен как комикс-карточка: контур темы + жёсткая тень справа снизу,
+    // как у всех элементов интерфейса (в каждой теме — свой контраст)
+    val timelineShape = RoundedCornerShape(SharyComic.RadiusMedium)
+    Column(
+        modifier = modifier
+            .comicShadow(timelineShape)
+            .clip(timelineShape)
+            .background(surfaces.songRowFill)
+            .border(SharyComic.ContourBold, surfaces.songRowBorder, timelineShape)
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+    ) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -900,41 +914,48 @@ private fun PlayerTimelineSection(
                 .semantics { contentDescription = timelineDesc }
                 .onSizeChanged { barWidthPx = it.width.toFloat().coerceAtLeast(1f) }
                 .pointerInput(Unit) {
-                    detectTapGestures { offset ->
-                        val frac = (offset.x / barWidthPx).coerceIn(0f, 1f)
-                        val dur = latestTotalDuration
-                        if (dur > 0L) {
-                            // Тап задаёт и позицию, и соответствующий угол пластинки:
-                            // 0–100% трека отображаются на 0–360°, а непрерывное вращение при игре сохраняется.
-                            latestSetRotation(frac)
-                            latestOnSeek((frac * dur).toLong())
+                    // Единый жест: ТАП сразу ставит и позицию, и угол пластинки
+                    // (0–100% ползунка = 0–360° пластины), а плавное перетаскивание пальцем
+                    // сохраняет прежнюю анимацию — диск крутится за пальцем.
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var dragFractionLocal = (down.position.x / barWidthPx).coerceIn(0f, 1f)
+                        var isDraggingLocal = false
+                        var lastFrac = dragFractionLocal
+                        try {
+                            drag(down.id) { change ->
+                                change.consume()
+                                val nextFrac = (change.position.x / barWidthPx).coerceIn(0f, 1f)
+                                if (!isDraggingLocal && abs(nextFrac - dragFractionLocal) > 0.002f) {
+                                    isDraggingLocal = true
+                                    isDragging = true
+                                    dragFraction = dragFractionLocal
+                                }
+                                if (isDraggingLocal) {
+                                    latestOnRotate((nextFrac - lastFrac) * 720f)
+                                    lastFrac = nextFrac
+                                    dragFraction = nextFrac
+                                }
+                            }
+                            if (!isDraggingLocal) {
+                                // ТАП (палец поднят без движения): ползунок и пластинка — 100%,
+                                // поэтому диск мгновенно поворачивается на тапнутый процент
+                                val dur = latestTotalDuration
+                                if (dur > 0L) {
+                                    latestSetRotation(dragFractionLocal)
+                                    latestOnSeek((dragFractionLocal * dur).toLong())
+                                }
+                            } else {
+                                // Перетаскивание завершено: фиксируем последнюю позицию
+                                val dur = latestTotalDuration
+                                if (dur > 0L) {
+                                    latestOnSeek((lastFrac * dur).toLong())
+                                }
+                            }
+                        } finally {
+                            isDragging = false
                         }
                     }
-                }
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { startOffset ->
-                            isDragging = true
-                            dragFraction = (startOffset.x / barWidthPx).coerceIn(0f, 1f)
-                        },
-                        onHorizontalDrag = { change, _ ->
-                            change.consume()
-                            val prevFrac = dragFraction
-                            val nextFrac = (change.position.x / barWidthPx).coerceIn(0f, 1f)
-                            dragFraction = nextFrac
-                            latestOnRotate((nextFrac - prevFrac) * 720f)
-                        },
-                        onDragEnd = {
-                            val dur = latestTotalDuration
-                            if (dur > 0L) {
-                                latestOnSeek((dragFraction * dur).toLong())
-                            }
-                            isDragging = false
-                        },
-                        onDragCancel = {
-                            isDragging = false
-                        }
-                    )
                 }
         ) {
             val trackHeight = 4.2.dp.toPx()
@@ -960,6 +981,12 @@ private fun PlayerTimelineSection(
                 )
             }
 
+            // Ползунок: контрастная заливка + чёрная/молочная окантовка, чтобы читался в любой теме
+            drawCircle(
+                color = surfaces.songRowBorder,
+                radius = thumbRadius + 1.6.dp.toPx(),
+                center = Offset(activeX, centerY)
+            )
             drawCircle(
                 color = surfaces.playerAccent,
                 radius = thumbRadius,
@@ -1243,11 +1270,11 @@ internal fun MiniSongPlateCard(
         pressedScale = 1.06f
     )
 
+    // Плашка НЕ затемняется: сплошная заливка цвета темы (белая в светлой, серая в серой,
+    // тёмная в тёмной), чтобы обложка песни нигде не тускнела
     val plateBrush = remember(isCentered, surfaces.songRowFill, surfaces.songRowActiveFill) {
         val fill = if (isCentered) surfaces.songRowActiveFill else surfaces.songRowFill
-        Brush.linearGradient(
-            colors = listOf(fill.copy(alpha = if (isCentered) 0.96f else 0.84f), fill.copy(alpha = 0.72f))
-        )
+        Brush.linearGradient(colors = listOf(fill, fill))
     }
 
     val borderColor = when {
@@ -1373,6 +1400,8 @@ private fun BoxScope.MiniPlateStatusOverlay(
 
     when (badge) {
         MiniPlateBadge.UPLOAD_PENDING, MiniPlateBadge.RECEIVING -> {
+            // Значок загрузки/получения — полупрозрачный, БЕЗ тёмной подложки:
+            // сама обложка песни нигде не перекрывается и не затемняется
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1382,24 +1411,18 @@ private fun BoxScope.MiniPlateStatusOverlay(
                         val s = 1f + 0.07f * wave
                         scaleX = s
                         scaleY = s
-                        alpha = 0.52f + 0.20f * (1f - kotlin.math.abs(0.5f - t) * 2f)
+                        alpha = 0.55f + 0.18f * (1f - kotlin.math.abs(0.5f - t) * 2f)
                     },
                 contentAlignment = Alignment.Center
             ) {
-                // Мягкая тёмная подложка, чтобы значок читался на любой обложке
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(surfaces.comicShadow.copy(alpha = 0.26f))
-                )
                 if (badge == MiniPlateBadge.UPLOAD_PENDING) {
                     SharyUploadToRoomIcon(
-                        tint = surfaces.textPrimary.copy(alpha = 0.92f),
+                        tint = surfaces.textPrimary.copy(alpha = 0.85f),
                         modifier = Modifier.size(28.dp)
                     )
                 } else {
                     SharyReceiveFileIcon(
-                        tint = surfaces.textPrimary.copy(alpha = 0.92f),
+                        tint = surfaces.textPrimary.copy(alpha = 0.85f),
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -1407,13 +1430,14 @@ private fun BoxScope.MiniPlateStatusOverlay(
         }
 
         MiniPlateBadge.IN_ROOM -> {
+            // Полупрозрачный значок «уже в комнате» в правом верхнем углу — тоже без затемнения обложки
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(2.dp)
                     .size(18.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(surfaces.comicShadow.copy(alpha = 0.42f)),
+                    .background(surfaces.comicShadow.copy(alpha = 0.30f)),
                 contentAlignment = Alignment.Center
             ) {
                 SharyTogetherPeopleIcon(
@@ -1438,7 +1462,8 @@ internal fun RightToLeftFadingSongTitle(
     fontWeight: FontWeight = FontWeight.Medium
 ) {
     val density = LocalDensity.current
-    val speedPxPerSec = with(density) { 46.dp.toPx() }
+    // Скорость возвращена к прежней быстрой: текст уезжает влево заметно живее
+    val speedPxPerSec = with(density) { 80.dp.toPx() }
 
     var boxWidthPx by remember { mutableFloatStateOf(0f) }
     var textWidthPx by remember { mutableFloatStateOf(0f) }
@@ -1448,10 +1473,11 @@ internal fun RightToLeftFadingSongTitle(
     // Раньше бесконечный цикл кадров крутился всегда — это грело устройство и давало лаги.
     val needsMarquee = textWidthPx > boxWidthPx + 1f
 
-    // Маркиза двигается ~30 раз в секунду вместо 60+: визуально плавно, а кадров CPU/GPU вдвое меньше.
+    // Маркиза двигается ~45 раз в секунду: плавно и при этом заметно быстрее прежнего,
+    // кадры CPU/GPU остаются экономными.
     // ВАЖНО: дельта времени считается от последнего РЕАЛЬНО применённого кадра,
     // иначе скорость движения падала бы вдвое (кадр пропускается, а время — нет).
-    val marqueeFrameIntervalNanos = 33_000_000L
+    val marqueeFrameIntervalNanos = 22_000_000L
 
     LaunchedEffect(title, boxWidthPx, textWidthPx, needsMarquee) {
         if (!needsMarquee) {
