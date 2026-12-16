@@ -22,6 +22,10 @@ object SharyDimens {
     // Зазор между верхней и средней панелями
     val TopToMiddleGap: Dp = 10.dp
 
+    // Зазор между средней панелью и центральным кругом «+» / Play в нижней панели
+    // (используется в SharyMiddleArea при нижних отступах)
+    val MiddleToAddButtonGap: Dp = 10.dp
+
     // Внешнее скругление углов всех 3 панелей (комикс-радиус large)
     val PanelOuterRadius: Dp = 24.dp
 
@@ -95,3 +99,6 @@ object SharyDimens {
     // Толщина комикс-контура панелей
     val GlassBorderWidth: Dp = 2.5.dp
 }
+
+// Алиас для ссылок без префикса SharyDimens (обратная совместимость старых правок)
+val MiddleToAddButtonGap: Dp get() = SharyDimens.MiddleToAddButtonGap
