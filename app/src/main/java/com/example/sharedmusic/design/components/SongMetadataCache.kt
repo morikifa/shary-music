@@ -45,6 +45,70 @@ private object SongMetadataMemoryCache {
     fun put(songId: String, value: SongExtraMetadata) = synchronized(cache) {
         cache.put(songId, value)
     }
+
+    fun invalidate(songId: String) = synchronized(cache) {
+        cache.remove(songId)
+    }
+}
+
+// Хранилище пользовательских обложек (PNG), добавленных значком «PNG» в меню поиска комнаты.
+// Обложка сохраняется на диск и переопределяет встроенное изображение файла песни.
+object SongCoverOverrideStore {
+    private const val DIR_NAME = "cover_overrides"
+
+    // Счётчик «тиков» карты обложек: меняется после каждой смены обложки,
+    // чтобы списки песен перечитали метаданные и показали новую картинку
+    val version = androidx.compose.runtime.mutableIntStateOf(0)
+
+    private fun dirFor(context: Context): File =
+        File(context.applicationContext.filesDir, DIR_NAME)
+
+    fun fileFor(context: Context, songId: String): File {
+        val safe = songId.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "song" }
+        return File(dirFor(context), "$safe.png")
+    }
+
+    fun getOverride(context: Context, songId: String): android.graphics.Bitmap? {
+        val file = fileFor(context, songId)
+        if (!file.exists()) return null
+        return try {
+            BitmapFactory.decodeFile(file.absolutePath)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    // Сохраняет выбранное изображение как PNG-обложку песни (масштабируется до 512 px)
+    fun saveFromUri(context: Context, songId: String, uri: Uri): Boolean {
+        return try {
+            val bytes = context.applicationContext.contentResolver.openInputStream(uri)
+                ?.use { it.readBytes() } ?: return false
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            val rawMax = max(bounds.outWidth, bounds.outHeight)
+            var sampleSize = 1
+            while (rawMax / (sampleSize * 2) >= 512) sampleSize *= 2
+            val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return false
+            val dir = dirFor(context)
+            if (!dir.exists()) dir.mkdirs()
+            val target = fileFor(context, songId)
+            val tmp = File(dir, target.name + ".tmp")
+            java.io.FileOutputStream(tmp).use { out ->
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                out.flush()
+            }
+            if (target.exists()) target.delete()
+            val ok = tmp.renameTo(target)
+            if (ok) {
+                SongMetadataMemoryCache.invalidate(songId)
+                version.intValue = version.intValue + 1
+            }
+            ok
+        } catch (_: Exception) {
+            false
+        }
+    }
 }
 
 // Фоновая предзагрузка метаданных всего списка песен для мгновенной сортировки и карточки в Профиле
@@ -85,8 +149,10 @@ fun rememberSongsMetadataMap(songs: List<Song>): Map<String, SongExtraMetadata> 
             }
         }
     }
+    // Смена пользовательской обложки (значок «PNG») перечитывает метаданные затронутой песни
+    val coverVersion = SongCoverOverrideStore.version.intValue
 
-    LaunchedEffect(songsKey) {
+    LaunchedEffect(songsKey, coverVersion) {
         if (songs.isEmpty()) {
             mapState.value = emptyMap()
             return@LaunchedEffect
@@ -97,7 +163,10 @@ fun rememberSongsMetadataMap(songs: List<Song>): Map<String, SongExtraMetadata> 
         val readyNow = LinkedHashMap<String, SongExtraMetadata>(songs.size)
         val pending = ArrayList<Song>(4)
         for (song in songs) {
-            val known = SongMetadataMemoryCache.get(song.id) ?: previous[song.id]
+            // Для песен с пользовательской обложкой (PNG) устаревшие записи не переиспользуются:
+            // после смены обложки метаданные перечитываются заново
+            val hasCoverOverride = SongCoverOverrideStore.fileFor(context, song.id).exists()
+            val known = SongMetadataMemoryCache.get(song.id) ?: if (hasCoverOverride) null else previous[song.id]
             if (known != null) {
                 readyNow[song.id] = known
             } else {
@@ -157,7 +226,8 @@ fun rememberSongExtraMetadata(song: Song): State<SongExtraMetadata> {
     return produceState(
         initialValue = cached ?: SongExtraMetadata(durationMs = song.durationMs),
         key1 = song.id,
-        key2 = song.uri
+        key2 = song.uri,
+        key3 = SongCoverOverrideStore.version.intValue
     ) {
         val existing = SongMetadataMemoryCache.get(song.id)
         if (existing != null) {
@@ -257,8 +327,12 @@ private fun extractSongMetadata(context: Context, song: Song): SongExtraMetadata
         else -> rawExt.ifBlank { "audio" }
     }
 
+    // Пользовательская обложка (PNG), заданная значком «PNG» в меню поиска комнаты,
+    // важнее встроенного изображения файла
+    val overrideCover = SongCoverOverrideStore.getOverride(context, song.id)?.asImageBitmap()
+
     return SongExtraMetadata(
-        coverBitmap = coverImage,
+        coverBitmap = overrideCover ?: coverImage,
         durationMs = durationMs,
         sizeBytes = sizeBytes,
         addedTimestampMs = addedTimestampMs,

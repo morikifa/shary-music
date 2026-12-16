@@ -310,21 +310,24 @@ fun SharyProfileContent(
                     }
                 }
             }
+        }
 
-            // Небольшой дыхательный отступ перед подробной карточкой; она подходит ближе к слайдеру.
-            if (centeredSong != null) Spacer(modifier = Modifier.height(6.dp))
-
-            // 3. ИНСПЕКТОР ОТЦЕНТРОВАННОЙ ПЕСНИ (показывает все свойства файла при пролистывании нижнего слайдера)
-            if (centeredSong != null) {
-                CenteredSongMetadataCard(
-                    song = centeredSong,
-                    metadata = centeredMeta,
-                    songIndex = pagerState.currentPage.coerceIn(0, songs.lastIndex) + 1,
-                    totalSongs = songs.size,
-                    filterQuery = profileSongQuery,
-                    onFilterQueryChange = { profileSongQuery = it }
-                )
-            }
+        // 3. ИНСПЕКТОР ОТЦЕНТРОВАННОЙ ПЕСНИ: закреплён строго ПОД прокручиваемой областью
+        // и ПЕРЕД слайдером пластинок — отцентрован по горизонтали, вытянут вниз,
+        // а свободного места между ним и квадратиками музыки почти нет.
+        if (centeredSong != null) {
+            CenteredSongMetadataCard(
+                song = centeredSong,
+                metadata = centeredMeta,
+                songIndex = pagerState.currentPage.coerceIn(0, songs.lastIndex) + 1,
+                totalSongs = songs.size,
+                filterQuery = profileSongQuery,
+                onFilterQueryChange = { profileSongQuery = it },
+                modifier = Modifier
+                    .fillMaxWidth(0.95f)
+                    .padding(top = 8.dp)
+            )
+            Spacer(modifier = Modifier.height(4.dp))
         }
 
         // 4. НИЖНИЙ АРОЧНЫЙ СЛАЙДЕР МИНИ-ПЛАСТИНОК (огибает центральный круг "+", как в режиме прослушивания)
@@ -332,7 +335,9 @@ fun SharyProfileContent(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(SharyDimens.PlayerMiniPlateSize + SharyDimens.PlayerMiniPlateArchLift + 6.dp),
+                    // + ShadowOffset в высоту и снизу — тень крайних плашек слайдера не обрезается
+                    .height(SharyDimens.PlayerMiniPlateSize + SharyDimens.PlayerMiniPlateArchLift + 6.dp + SharyComic.ShadowOffset)
+                    .padding(bottom = SharyComic.ShadowOffset),
                 contentAlignment = Alignment.BottomCenter
             ) {
                 val plateSize = SharyDimens.PlayerMiniPlateSize
@@ -408,7 +413,8 @@ private fun CenteredSongMetadataCard(
     songIndex: Int,
     totalSongs: Int,
     filterQuery: String,
-    onFilterQueryChange: (String) -> Unit
+    onFilterQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val surfaces = SharyThemeTokens.surfaces
     val shape = RoundedCornerShape(18.dp)
@@ -456,14 +462,14 @@ private fun CenteredSongMetadataCard(
     }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp)
             .comicShadow(shape).clip(shape)
             .background(surfaces.songRowFill)
             .border(SharyDimens.GlassBorderWidth, surfaces.songRowBorder, shape)
-            .padding(horizontal = 12.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+            .padding(horizontal = 12.dp, vertical = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(11.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -504,7 +510,7 @@ private fun CenteredSongMetadataCard(
             // Маленькое поле ввода песни: лупа слева, троеточие справа
             Box(
                 modifier = Modifier
-                    .width(112.dp)
+                    .width(132.dp)
                     .height(30.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(surfaces.fieldFill)

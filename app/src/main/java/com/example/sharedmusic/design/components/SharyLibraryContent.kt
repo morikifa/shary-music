@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -115,7 +116,7 @@ fun SharyLibraryContent(
         LibraryFilterTab.entries.firstOrNull { it.name == activeFilterName } ?: LibraryFilterTab.ALL_SONGS
     }
     val sortMode = remember(sortModeName) {
-        SongSortMode.entries.firstOrNull { it.name == sortModeName } ?: SongSortMode.Default
+        SongSortMode.fromNameOr(sortModeName)
     }
     val setSortMode: (SongSortMode) -> Unit = { mode -> sortModeName = mode.name }
 
@@ -278,7 +279,9 @@ fun SharyLibraryContent(
                             onSongClick(song)
                         },
                         onFavoriteClick = { onToggleFavorite(song) },
-                        onDeleteClick = { onDeleteSong(song) }
+                        onDeleteClick = { onDeleteSong(song) },
+                        // Плавная перестановка строк при смене сортировки (движение снизу вверх/справа налево)
+                        modifier = Modifier.animateItem()
                     )
                 }
             }
@@ -562,8 +565,6 @@ private fun RecentSearchBrickChip(
 ) {
     val surfaces = SharyThemeTokens.surfaces
     val chipShape = RoundedCornerShape(12.dp)
-    val needsCharFade = text.length > MAX_RECENT_VISIBLE_CHARS
-    val clippedText = if (needsCharFade) text.take(MAX_RECENT_VISIBLE_CHARS) else text
 
     val removeInteraction = remember { MutableInteractionSource() }
     val isRemovePressed by removeInteraction.collectIsPressedAsState()
@@ -571,24 +572,6 @@ private fun RecentSearchBrickChip(
         isSelected = false,
         isPressed = isRemovePressed
     )
-
-    val textFadeModifier = if (needsCharFade) {
-        Modifier
-            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-            .drawWithContent {
-                drawContent()
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        0.0f to Color.Black,
-                        0.70f to Color.Black,
-                        1.0f to Color.Transparent
-                    ),
-                    blendMode = BlendMode.DstIn
-                )
-            }
-    } else {
-        Modifier
-    }
 
     Row(
         modifier = Modifier
@@ -604,19 +587,16 @@ private fun RecentSearchBrickChip(
             .padding(start = 9.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = textFadeModifier,
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Text(
-                text = clippedText,
-                color = surfaces.textPrimary.copy(alpha = 0.88f),
-                fontSize = 12.sp,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Clip
-            )
-        }
+        // Длинные слова не помещаются молча — они бегут справа налево,
+        // как текст в карточках музыки и с той же скоростью
+        RightToLeftFadingSongTitle(
+            title = text,
+            textColor = surfaces.textPrimary.copy(alpha = 0.88f),
+            modifier = Modifier
+                .widthIn(max = 150.dp)
+                .height(16.dp),
+            fontSize = 12.sp
+        )
 
         Spacer(modifier = Modifier.width(3.dp))
 
@@ -730,10 +710,14 @@ private fun SharySongRow(
     isFavorite: Boolean,
     onRowClick: () -> Unit,
     onFavoriteClick: () -> Unit,
-    onDeleteClick: () -> Unit
+    onDeleteClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val surfaces = SharyThemeTokens.surfaces
-    val metadata = preloadedMetadata ?: rememberSongExtraMetadata(song).value
+    // Хук метаданных вызывается БЕЗУСЛОВНО (иначе при смене null ↔ non-null в «помнит ли
+    // Compose» позиция вызова меняется и приложение падает — это и был вылет при поиске)
+    val rememberedMetadata = rememberSongExtraMetadata(song).value
+    val metadata = preloadedMetadata ?: rememberedMetadata
     val rowShape = RoundedCornerShape(SharyDimens.PanelInnerElementRadius)
     val coverShape = RoundedCornerShape(SharyDimens.PanelInnerElementRadius)
 
@@ -760,7 +744,7 @@ private fun SharySongRow(
     }
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .comicShadow(rowShape).clip(rowShape)
             .drawBehind {
@@ -909,9 +893,8 @@ private fun applySortAndFormatFilter(
     return when (mode) {
         // Сначала новые (по дате добавления) — базовый порядок списка
         SongSortMode.DATE_DESC -> list.sortedByDescending { metadataMap[it.id]?.addedTimestampMs ?: 0L }
-        SongSortMode.DATE_ASC -> list.sortedBy { metadataMap[it.id]?.addedTimestampMs ?: 0L }
+        // По алфавиту (по классике: сначала цифры, потом буквы)
         SongSortMode.TITLE_ASC -> list.sortedWith { first, second -> compareSharySongTitles(first.title, second.title) }
-        SongSortMode.TITLE_DESC -> list.sortedWith { first, second -> compareSharySongTitles(second.title, first.title) }
     }
 }
 

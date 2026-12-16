@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.sharedmusic.design.components.SharyAdminSelfSettingsDialog
+import com.example.sharedmusic.design.components.SongCoverOverrideStore
 import com.example.sharedmusic.design.components.SharyKickParticipantConfirmDialog
 import com.example.sharedmusic.design.components.SharyLeaveRoomConfirmDialog
 import com.example.sharedmusic.design.components.SharyManageParticipantDialog
@@ -61,7 +62,12 @@ fun AppNavigation() {
 
     val connectionManager = remember { RoomController(appContext) }
 
-    var selectedTab by rememberSaveable { mutableStateOf(SharyTab.LIBRARY) }
+    // Вкладка хранится ИМЕНЕМ строки: восстановление после обновлений приложения никогда
+    // не роняет приложение (устаревшее имя enum мягко приводится к допустимому)
+    var selectedTabName by rememberSaveable { mutableStateOf(SharyTab.LIBRARY.name) }
+    val selectedTab = remember(selectedTabName) {
+        SharyTab.entries.firstOrNull { it.name == selectedTabName } ?: SharyTab.LIBRARY
+    }
     var isShuffleEnabled by rememberSaveable { mutableStateOf(false) }
     var isRepeatEnabled by rememberSaveable { mutableStateOf(false) }
     var isSearchActive by remember { mutableStateOf(false) }
@@ -111,6 +117,8 @@ fun AppNavigation() {
     var showPersonalSettings by remember { mutableStateOf(false) }
     // Открыт ли поиск музыки внутри комнаты (среднее окно перевернуто) — для обработки кнопки «назад»
     var isRoomSearchOpen by remember { mutableStateOf(false) }
+    // Счётчик запросов закрытия поиска комнаты кнопкой «Комната» в нижней панели
+    var roomSearchCloseRequests by remember { mutableIntStateOf(0) }
     // Синхронизация прослушивания с главным админом (локальное состояние, по умолчанию включена)
     var syncListening by rememberSaveable { mutableStateOf(appSettings.syncListeningEnabled) }
     var managedParticipant by remember { mutableStateOf<RoomDevice?>(null) }
@@ -460,6 +468,27 @@ fun AppNavigation() {
         }
     }
 
+    // Выбор изображения-обложки (PNG/JPG) для песни из значка «PNG» в меню поиска комнаты
+    var pendingCoverSongId by remember { mutableStateOf<String?>(null) }
+    val coverPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        val targetId = pendingCoverSongId
+        pendingCoverSongId = null
+        if (uri != null && targetId != null) {
+            coroutineScope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    SongCoverOverrideStore.saveFromUri(appContext, targetId, uri)
+                }
+                globalBannerNotice = if (saved) {
+                    "Обложка песни обновлена"
+                } else {
+                    "Не удалось загрузить изображение"
+                }
+            }
+        }
+    }
+
     // Сохранение трека из Комнаты в личную библиотеку пользователя (с защитой от дубликатов, проверкой Wi-Fi и MP3)
     val saveRoomTrackToPersonalLibrary: (RoomTrack?, Song?) -> Unit = saveGuard@{ roomTrack, songObj ->
         val candidateId = roomTrack?.id ?: songObj?.id.orEmpty()
@@ -554,12 +583,16 @@ fun AppNavigation() {
                             closeSearchCleanly()
                         }
                     } else {
-                        selectedTab = SharyTab.LIBRARY
+                        selectedTabName = SharyTab.LIBRARY.name
                         isLibraryPlayerOpen = false
                     }
                 } else {
-                    selectedTab = tab
+                    selectedTabName = tab.name
                     isRoomSearchOpen = false
+                    // Кнопка «Комната» возвращает из поиска музыки обратно в комнату
+                    if (tab == SharyTab.ROOM) {
+                        roomSearchCloseRequests += 1
+                    }
                 }
             },
             onAddSongsClick = { launchSongPicker(false) },
@@ -872,6 +905,11 @@ fun AppNavigation() {
                         val myId = extendedRoom.myUid ?: "local_self"
                         val isMe = device.id == myId || device.id == "local_self"
                         when {
+                            // Шестерёнка ГЛАВНОГО админа на самом себе открывает настройки комнаты
+                            // (пароль, управление музыкой, загрузка песен участниками, удаление комнаты)
+                            isMe && connectionManager.myRole == RoomRole.ADMIN -> {
+                                showAdminSelfSettings = true
+                            }
                             // Своя шестерёнка в кружочке открывает ЛИЧНЫЕ настройки каждому участнику
                             isMe -> {
                                 showPersonalSettings = true
@@ -1008,7 +1046,12 @@ fun AppNavigation() {
                     },
                     onSearchExpandedChange = { expanded -> isRoomSearchOpen = expanded },
                     forceSearchClosed = selectedTab != SharyTab.ROOM,
-                    autoDownloadRoomTracks = appSettings.autoDownloadRoomTracks
+                    autoDownloadRoomTracks = appSettings.autoDownloadRoomTracks,
+                    onSetCoverArtClick = { song ->
+                        pendingCoverSongId = song.id
+                        coverPickerLauncher.launch("image/*")
+                    },
+                    searchCloseRequests = roomSearchCloseRequests
                 )
             },
             middleContent = { triggerVibe ->
@@ -1093,6 +1136,10 @@ fun AppNavigation() {
                 extendedRoom = extendedRoom,
                 onRoomDeleted = {
                     cleanupTemporaryUnsavedRoomSongs()
+                },
+                onOpenPersonalSettings = {
+                    showAdminSelfSettings = false
+                    showPersonalSettings = true
                 },
                 onDismiss = { showAdminSelfSettings = false }
             )

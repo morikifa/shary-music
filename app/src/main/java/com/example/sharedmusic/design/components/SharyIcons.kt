@@ -41,12 +41,11 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Дата добавления и алфавитное название (цифры идут перед буквами).
+// Сортировка музыки: только «по дате добавления» (сначала новые) и «по алфавиту»
+// (по классике: сначала цифры, потом буквы). Переключение идёт тапом по значку.
 enum class SongSortMode(val labelResId: Int) {
     DATE_DESC(R.string.action_sort_date_desc),
-    DATE_ASC(R.string.action_sort_date_asc),
-    TITLE_ASC(R.string.action_sort_title_asc),
-    TITLE_DESC(R.string.action_sort_title_desc);
+    TITLE_ASC(R.string.action_sort_title_asc);
 
     fun next(): SongSortMode {
         val all = entries
@@ -63,6 +62,18 @@ enum class SongSortMode(val labelResId: Int) {
     companion object {
         // По умолчанию музыка идёт от даты добавления (сначала новые)
         val Default: SongSortMode = DATE_DESC
+
+        // Восстановление сохранённого имени режима после обновлений приложения:
+        // неизвестные старые значения мягко приводятся к допустимым.
+        fun fromNameOr(name: String?): SongSortMode {
+            val found = entries.firstOrNull { it.name == name }
+            if (found != null) return found
+            return when (name) {
+                "DATE_ASC" -> DATE_DESC
+                "TITLE_DESC" -> TITLE_ASC
+                else -> Default
+            }
+        }
     }
 }
 
@@ -435,8 +446,8 @@ fun SharySortModeIcon(
         )
 
         when (mode) {
-            SongSortMode.DATE_DESC, SongSortMode.DATE_ASC -> {
-                // Значок даты добавления (часы) слева + стрелка ↑/↓ справа
+            SongSortMode.DATE_DESC -> {
+                // Значок даты добавления (часы) слева + стрелка ↓ (сначала новые) справа
                 val cx = 7.6f * u
                 val cy = 12.2f * u
                 drawCircle(
@@ -455,14 +466,14 @@ fun SharySortModeIcon(
                     x = 17.8f * u,
                     topY = 5.0f * u,
                     bottomY = 19.0f * u,
-                    pointUp = mode == SongSortMode.DATE_ASC,
+                    pointUp = false,
                     u = u,
                     tint = tint
                 )
             }
 
-            SongSortMode.TITLE_ASC, SongSortMode.TITLE_DESC -> {
-                // Три «строки» списка слева + стрелка направления.
+            SongSortMode.TITLE_ASC -> {
+                // Три «строки» списка слева + стрелка направления вверх (А–Я).
                 drawLine(tint, Offset(3f * u, 7f * u), Offset(11f * u, 7f * u), 1.8f * u, StrokeCap.Round)
                 drawLine(tint, Offset(3f * u, 12f * u), Offset(9f * u, 12f * u), 1.8f * u, StrokeCap.Round)
                 drawLine(tint, Offset(3f * u, 17f * u), Offset(7f * u, 17f * u), 1.8f * u, StrokeCap.Round)
@@ -470,7 +481,7 @@ fun SharySortModeIcon(
                     x = 17.8f * u,
                     topY = 5.0f * u,
                     bottomY = 19.0f * u,
-                    pointUp = mode == SongSortMode.TITLE_ASC,
+                    pointUp = true,
                     u = u,
                     tint = tint
                 )
@@ -1949,5 +1960,143 @@ fun SharyEllipsisIcon(
         drawCircle(color = tint, radius = r, center = Offset(5.4f * u, 12f * u))
         drawCircle(color = tint, radius = r, center = Offset(12f * u, 12f * u))
         drawCircle(color = tint, radius = r, center = Offset(18.6f * u, 12f * u))
+    }
+}
+
+// Значок «PNG / фото»: картинка с горами и солнцем + маленький плюсик —
+// кнопка добавления изображения-обложки к песне в меню поиска комнаты
+@Composable
+fun SharyPicturePlusIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(20.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val stroke = Stroke(
+            width = 1.9f * u,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+        // Рамка фотографии
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(2.6f * u, 4.6f * u),
+            size = Size(14.8f * u, 12.8f * u),
+            cornerRadius = CornerRadius(2.6f * u, 2.6f * u),
+            style = stroke
+        )
+        // Солнце
+        drawCircle(
+            color = tint,
+            radius = 1.7f * u,
+            center = Offset(7.2f * u, 8.6f * u),
+            style = Stroke(width = 1.7f * u)
+        )
+        // Горы
+        val mountains = Path().apply {
+            moveTo(3.8f * u, 15.6f * u)
+            lineTo(8.2f * u, 11.2f * u)
+            lineTo(11.2f * u, 14.0f * u)
+            lineTo(13.6f * u, 11.8f * u)
+            lineTo(16.2f * u, 14.6f * u)
+        }
+        drawPath(path = mountains, color = tint, style = stroke)
+        // Плюсик справа снизу
+        drawLine(
+            tint,
+            Offset(18.4f * u, 16.4f * u),
+            Offset(22.4f * u, 16.4f * u),
+            1.9f * u,
+            StrokeCap.Round
+        )
+        drawLine(
+            tint,
+            Offset(20.4f * u, 14.4f * u),
+            Offset(20.4f * u, 18.4f * u),
+            1.9f * u,
+            StrokeCap.Round
+        )
+    }
+}
+
+// Значок «добавление музыки»: нота с плюсом — кнопка быстрого добавления песен
+// в меню поиска комнаты (открывает выбор музыки на устройстве)
+@Composable
+fun SharyMusicAddIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(20.dp)
+) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val stroke = Stroke(
+            width = 1.9f * u,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+        // Нота
+        val note = Path().apply {
+            moveTo(12.2f * u, 15.2f * u)
+            lineTo(12.2f * u, 5.2f * u)
+            lineTo(18.4f * u, 3.8f * u)
+            lineTo(18.4f * u, 13.6f * u)
+        }
+        drawPath(path = note, color = tint, style = stroke)
+        drawCircle(
+            color = tint,
+            radius = 2.6f * u,
+            center = Offset(9.4f * u, 15.6f * u),
+            style = stroke
+        )
+        drawCircle(
+            color = tint,
+            radius = 2.2f * u,
+            center = Offset(15.8f * u, 14.2f * u),
+            style = stroke
+        )
+        // Плюсик справа снизу
+        drawLine(
+            tint,
+            Offset(17.6f * u, 19.0f * u),
+            Offset(22.0f * u, 19.0f * u),
+            1.9f * u,
+            StrokeCap.Round
+        )
+        drawLine(
+            tint,
+            Offset(19.8f * u, 16.8f * u),
+            Offset(19.8f * u, 21.2f * u),
+            1.9f * u,
+            StrokeCap.Round
+        )
+    }
+}
+
+// Две стрелки вверх («стрелки над плашками» как в простой комнате):
+// полупрозрачная кнопка добавления музыки прямо на плашке
+@Composable
+fun SharyUpChevronsIcon(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = w * 0.13f
+        fun chevron(cy: Float) {
+            drawLine(
+                color = tint,
+                start = Offset(w * 0.16f, cy + h * 0.11f),
+                end = Offset(w * 0.5f, cy - h * 0.11f),
+                strokeWidth = stroke
+            )
+            drawLine(
+                color = tint,
+                start = Offset(w * 0.5f, cy - h * 0.11f),
+                end = Offset(w * 0.84f, cy + h * 0.11f),
+                strokeWidth = stroke
+            )
+        }
+        chevron(h * 0.33f)
+        chevron(h * 0.68f)
     }
 }

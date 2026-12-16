@@ -129,13 +129,9 @@ fun SharyShellScreen(
     val showVinylPlayerInLibrary =
         selectedTab == SharyTab.LIBRARY && isLibraryPlayerOpen && songs.isNotEmpty()
 
-    // На вкладке Настроек (3-я вкладка) и в лобби Комнаты центральный круг "+" и впадина убираются;
-    // в Библиотеке, Профиле и активной Комнате — отображаются.
-    val showBottomCenterCircleAndNotch = when (selectedTab) {
-        SharyTab.ROOM -> isInActiveRoom
-        SharyTab.SETTINGS -> false
-        SharyTab.LIBRARY, SharyTab.PROFILE -> true
-    }
+    // Красивая выемка под центральный круг (+ / Play) с чёрным контуром
+    // остаётся на ВСЕХ вкладках и во всех состояниях — как в прежнем фирменном дизайне.
+    val showBottomCenterCircleAndNotch = true
 
     BackHandler(enabled = selectedTab == SharyTab.LIBRARY && (isLibraryPlayerOpen || isSearchActive)) {
         if (isLibraryPlayerOpen) {
