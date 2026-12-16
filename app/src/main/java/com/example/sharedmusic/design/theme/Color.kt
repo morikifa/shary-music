@@ -3,20 +3,35 @@ package com.example.sharedmusic.design.theme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 
-// Фирменная монохромная палитра SHARY: чисто Milk (#FFFDF4) и Black (#222323)
-val SharyMilk = Color(0xFFFFFDF4)
-val SharyBlack = Color(0xFF222323)
+// ============================================================================
+// МОНОХРОМНАЯ КОМИКС-ПАЛИТРА SHARY («milk paper»)
+// Только 11 разрешённых тонов: молоко, бумага, серые и чёрные чернила.
+// Никаких цветных акцентов — вся графика строится на контрасте
+// «бумага + жирный чёрный контур + жёсткая тень».
+// ============================================================================
+
+val SharyPaper = Color(0xFFF5F2EA)       // основной фон «бумаги»
+val SharyPaperSoft = Color(0xFFFAF9F5)   // мягкая карточка
+val SharyWhite = Color(0xFFFFFFFF)       // чистая карточка
+val SharyPaperDim = Color(0xFFEAE8E2)    // приглушённая бумага
+val SharyLine = Color(0xFFD7D5CF)        // тонкие линии, неактивные треки
+val SharyGraphite = Color(0xFFB7B5AF)    // серый «серая тема»
+val SharyGraphiteDeep = Color(0xFF8D8B85) // глубокая серая тень
+val SharyInkMuted = Color(0xFF62615D)    // вторичный текст
+val SharyCharcoal = Color(0xFF353431)    // графит
+val SharyInk = Color(0xFF171715)         // основные чернила
+val SharyContour = Color(0xFF080808)     // жирный контур и жёсткая тень
+
+// Совместимость с прежними именами (внешние ссылки не ломаются)
+val SharyMilk = SharyPaper
+val SharyBlack = SharyInk
 
 enum class SharyColorPreset {
     MILK_BLACK
 }
 
-// Три режима темы оформления:
-// 1) DARK — глубокая контрастная тёмная тема без излишней серой пелены;
-// 2) GRAY — графитовая полупрозрачная тема («та, что сейчас»);
-// 3) LIGHT — светлая молочная тема на базе Milk (#FFFDF4) и Black (#222323).
+// Три режима темы: Тёмная (чёрная бумага), Серая (графит), Светлая (молоко)
 enum class SharyThemeMode(val storageKey: String, val titleRu: String) {
     DARK("dark", "Тёмная"),
     GRAY("gray", "Серая"),
@@ -29,7 +44,7 @@ enum class SharyThemeMode(val storageKey: String, val titleRu: String) {
     }
 }
 
-// Набор цветов полупрозрачных матовых областей, диалогов, винилового плеера, комнаты и векторной анимации
+// Набор цветов комикс-интерфейса: панели, карточки, контуры, плеер, комнаты
 @Immutable
 data class SharySurfacePalette(
     val isLight: Boolean,
@@ -66,166 +81,171 @@ data class SharySurfacePalette(
     val dialogBorder: Color,
     val fieldFill: Color,
     val fieldBorder: Color,
-    // Цвета винилового проигрывателя и комнаты
+    // Цвета винилового проигрывателя и комнаты (различаются в каждой теме)
     val playerAccent: Color,
     val onAccent: Color,
     val playerCenterGlow: Color,
     val playerTrackInactive: Color,
     val vinylDiscSurface: Color,
     val vinylGrooveStroke: Color,
-    // Цвета объёмной векторной анимации (строго на базе Milk и Black)
+    // Фоновая графика
     val vibeDeepNebula: Color,
     val vibeDeepAura: Color,
     val vibeRayGlow: Color,
     val vibeMidSilk: Color,
-    val vibeBrightCrest: Color
+    val vibeBrightCrest: Color,
+    // Жёсткая комикс-тень под панелями и карточками
+    val comicShadow: Color = SharyContour
 )
 
-// 1. Глубокая Тёмная тема (контрастный угольно-чёрный без лишней серости)
+// 1. ТЁМНАЯ тема — «чёрная бумага»: фон #080808, панели #171715, карточки #353431,
+//    контуры и текст — молочные. Плеер: чёрная пластинка, молочные кнопки и дорожки.
 val TrueDarkMilkBlackSurfacePalette = SharySurfacePalette(
     isLight = false,
-    glassCloudAlpha = 0.28f,
-    backgroundBase = lerp(SharyBlack, Color.Black, 0.58f),
-    barFill = lerp(SharyBlack, Color.Black, 0.36f).copy(alpha = 0.84f),
-    barBorder = SharyMilk.copy(alpha = 0.14f),
-    middleFill = lerp(SharyBlack, Color.Black, 0.34f).copy(alpha = 0.86f),
-    middleBorder = SharyMilk.copy(alpha = 0.15f),
-    milkShimmerSpot = SharyMilk.copy(alpha = 0.03f),
-    navIconInactive = SharyMilk.copy(alpha = 0.52f),
-    navIconSelected = SharyMilk,
-    navSelectionCircleSelected = SharyMilk.copy(alpha = 0.16f),
-    navSelectionCirclePressed = SharyMilk.copy(alpha = 0.10f),
-    transportPrimaryIcon = SharyMilk,
-    transportSecondaryIcon = SharyMilk.copy(alpha = 0.48f),
-    addCircleContainer = lerp(SharyBlack, SharyMilk, 0.20f),
-    addCircleContainerPressed = lerp(SharyBlack, SharyMilk, 0.32f),
-    addCircleIcon = SharyMilk,
-    logoPrimaryBar = lerp(SharyBlack, SharyMilk, 0.50f),
-    logoSecondaryBar = SharyMilk,
-    placeholderCoverFill = Color.Black.copy(alpha = 0.56f),
-    placeholderLogoPrimary = SharyMilk.copy(alpha = 0.36f),
-    placeholderLogoSecondary = SharyMilk.copy(alpha = 0.68f),
-    songRowFill = Color.Black.copy(alpha = 0.48f),
-    songRowActiveFill = SharyMilk.copy(alpha = 0.14f),
-    songRowBorder = SharyMilk.copy(alpha = 0.11f),
-    recentChipFill = Color.Black.copy(alpha = 0.54f),
-    textPrimary = SharyMilk,
-    textSecondary = SharyMilk.copy(alpha = 0.62f),
-    heartActive = SharyMilk,
-    dialogFill = lerp(SharyBlack, Color.Black, 0.42f).copy(alpha = 0.98f),
-    dialogBorder = SharyMilk.copy(alpha = 0.20f),
-    fieldFill = Color.Black.copy(alpha = 0.62f),
-    fieldBorder = SharyMilk.copy(alpha = 0.16f),
-    playerAccent = lerp(SharyBlack, SharyMilk, 0.24f),
-    onAccent = SharyMilk,
-    playerCenterGlow = SharyMilk.copy(alpha = 0.18f),
-    playerTrackInactive = SharyMilk.copy(alpha = 0.20f),
-    // Пластинка подстраивается под тему: глубокий уголь с тёплым молочным подтоном, а не всегда чёрный
-    vinylDiscSurface = lerp(SharyBlack, SharyMilk, 0.15f),
-    vinylGrooveStroke = SharyMilk.copy(alpha = 0.40f),
-    vibeDeepNebula = lerp(SharyBlack, SharyMilk, 0.06f),
-    vibeDeepAura = lerp(SharyBlack, SharyMilk, 0.11f),
-    vibeRayGlow = lerp(SharyBlack, SharyMilk, 0.26f),
-    vibeMidSilk = lerp(SharyBlack, SharyMilk, 0.32f),
-    vibeBrightCrest = SharyMilk.copy(alpha = 0.88f)
+    glassCloudAlpha = 0f,
+    backgroundBase = SharyContour,
+    barFill = SharyInk,
+    barBorder = SharyPaper,
+    middleFill = SharyInk,
+    middleBorder = SharyPaper,
+    milkShimmerSpot = SharyPaper.copy(alpha = 0.05f),
+    navIconInactive = SharyGraphite,
+    navIconSelected = SharyPaper,
+    navSelectionCircleSelected = SharyContour,
+    navSelectionCirclePressed = SharyCharcoal,
+    transportPrimaryIcon = SharyPaper,
+    transportSecondaryIcon = SharyGraphite,
+    addCircleContainer = SharyPaper,
+    addCircleContainerPressed = SharyWhite,
+    addCircleIcon = SharyInk,
+    logoPrimaryBar = SharyPaper,
+    logoSecondaryBar = SharyGraphite,
+    placeholderCoverFill = SharyCharcoal,
+    placeholderLogoPrimary = SharyInkMuted,
+    placeholderLogoSecondary = SharyGraphite,
+    songRowFill = SharyCharcoal,
+    songRowActiveFill = SharyInkMuted,
+    songRowBorder = SharyPaper,
+    recentChipFill = SharyCharcoal,
+    textPrimary = SharyPaper,
+    textSecondary = SharyGraphite,
+    heartActive = SharyPaper,
+    dialogFill = SharyCharcoal,
+    dialogBorder = SharyPaper,
+    fieldFill = SharyInk,
+    fieldBorder = SharyPaper,
+    playerAccent = SharyPaper,
+    onAccent = SharyInk,
+    playerCenterGlow = SharyPaper.copy(alpha = 0.16f),
+    playerTrackInactive = SharyInkMuted,
+    vinylDiscSurface = SharyContour,
+    vinylGrooveStroke = SharyInkMuted,
+    vibeDeepNebula = SharyInk,
+    vibeDeepAura = SharyCharcoal,
+    vibeRayGlow = SharyInkMuted,
+    vibeMidSilk = SharyGraphite,
+    vibeBrightCrest = SharyPaper,
+    comicShadow = SharyPaper
 )
 
-// 2. Графитовая / Серая тема («та, что сейчас»)
+// 2. СЕРАЯ тема — «серая бумага»: фон #B7B5AF, панели #EAE8E2, карточки #F5F2EA,
+//    контуры чёрные. Плеер: графитовая пластинка, тёмно-угольные кнопки.
 val DarkMilkBlackSurfacePalette = SharySurfacePalette(
-    isLight = false,
-    glassCloudAlpha = 0.88f,
-    backgroundBase = SharyBlack,
-    barFill = lerp(SharyBlack, SharyMilk, 0.16f).copy(alpha = 0.54f),
-    barBorder = SharyMilk.copy(alpha = 0.13f),
-    middleFill = lerp(SharyBlack, SharyMilk, 0.20f).copy(alpha = 0.56f),
-    middleBorder = SharyMilk.copy(alpha = 0.14f),
-    milkShimmerSpot = SharyMilk.copy(alpha = 0.055f),
-    navIconInactive = SharyMilk.copy(alpha = 0.56f),
-    navIconSelected = SharyMilk,
-    navSelectionCircleSelected = SharyMilk.copy(alpha = 0.18f),
-    navSelectionCirclePressed = SharyMilk.copy(alpha = 0.11f),
-    transportPrimaryIcon = SharyMilk,
-    transportSecondaryIcon = SharyMilk.copy(alpha = 0.50f),
-    addCircleContainer = lerp(SharyBlack, SharyMilk, 0.34f),
-    addCircleContainerPressed = lerp(SharyBlack, SharyMilk, 0.46f),
-    addCircleIcon = SharyMilk,
-    logoPrimaryBar = lerp(SharyBlack, SharyMilk, 0.54f),
-    logoSecondaryBar = SharyMilk,
-    placeholderCoverFill = lerp(SharyBlack, SharyMilk, 0.08f).copy(alpha = 0.72f),
-    placeholderLogoPrimary = SharyMilk.copy(alpha = 0.38f),
-    placeholderLogoSecondary = SharyMilk.copy(alpha = 0.68f),
-    songRowFill = SharyBlack.copy(alpha = 0.42f),
-    songRowActiveFill = SharyMilk.copy(alpha = 0.16f),
-    songRowBorder = SharyMilk.copy(alpha = 0.10f),
-    recentChipFill = SharyBlack.copy(alpha = 0.46f),
-    textPrimary = SharyMilk,
-    textSecondary = SharyMilk.copy(alpha = 0.60f),
-    heartActive = SharyMilk,
-    dialogFill = lerp(SharyBlack, SharyMilk, 0.08f).copy(alpha = 0.97f),
-    dialogBorder = SharyMilk.copy(alpha = 0.20f),
-    fieldFill = SharyBlack.copy(alpha = 0.58f),
-    fieldBorder = SharyMilk.copy(alpha = 0.16f),
-    playerAccent = lerp(SharyBlack, SharyMilk, 0.38f),
-    onAccent = SharyMilk,
-    playerCenterGlow = SharyMilk.copy(alpha = 0.22f),
-    playerTrackInactive = SharyMilk.copy(alpha = 0.20f),
-    // Графит: пластинка из тёмно-серого стекла текущей темы вместо чистого чёрного
-    vinylDiscSurface = lerp(SharyBlack, SharyMilk, 0.30f),
-    vinylGrooveStroke = SharyMilk.copy(alpha = 0.44f),
-    vibeDeepNebula = lerp(SharyBlack, SharyMilk, 0.14f),
-    vibeDeepAura = lerp(SharyBlack, SharyMilk, 0.22f),
-    vibeRayGlow = lerp(SharyBlack, SharyMilk, 0.44f),
-    vibeMidSilk = lerp(SharyBlack, SharyMilk, 0.52f),
-    vibeBrightCrest = SharyMilk
+    isLight = true,
+    glassCloudAlpha = 0f,
+    backgroundBase = SharyGraphite,
+    barFill = SharyPaperDim,
+    barBorder = SharyContour,
+    middleFill = SharyPaperDim,
+    middleBorder = SharyContour,
+    milkShimmerSpot = SharyWhite.copy(alpha = 0.30f),
+    navIconInactive = SharyInkMuted,
+    navIconSelected = SharyInk,
+    navSelectionCircleSelected = SharyPaper,
+    navSelectionCirclePressed = SharyLine,
+    transportPrimaryIcon = SharyInk,
+    transportSecondaryIcon = SharyInkMuted,
+    addCircleContainer = SharyInk,
+    addCircleContainerPressed = SharyCharcoal,
+    addCircleIcon = SharyPaper,
+    logoPrimaryBar = SharyInk,
+    logoSecondaryBar = SharyInkMuted,
+    placeholderCoverFill = SharyLine,
+    placeholderLogoPrimary = SharyGraphiteDeep,
+    placeholderLogoSecondary = SharyCharcoal,
+    songRowFill = SharyPaper,
+    songRowActiveFill = SharyWhite,
+    songRowBorder = SharyContour,
+    recentChipFill = SharyPaper,
+    textPrimary = SharyInk,
+    textSecondary = SharyCharcoal,
+    heartActive = SharyInk,
+    dialogFill = SharyPaper,
+    dialogBorder = SharyContour,
+    fieldFill = SharyWhite,
+    fieldBorder = SharyContour,
+    playerAccent = SharyCharcoal,
+    onAccent = SharyPaper,
+    playerCenterGlow = SharyPaper.copy(alpha = 0.20f),
+    playerTrackInactive = SharyGraphiteDeep,
+    vinylDiscSurface = SharyInkMuted,
+    vinylGrooveStroke = SharyPaper,
+    vibeDeepNebula = SharyLine,
+    vibeDeepAura = SharyGraphite,
+    vibeRayGlow = SharyGraphite,
+    vibeMidSilk = SharyGraphiteDeep,
+    vibeBrightCrest = SharyInk,
+    comicShadow = SharyContour
 )
 
-// 3. Светлая тема (чистый Milk #FFFDF4 + чёткая графика Black #222323)
+// 3. СВЕТЛАЯ тема — «молочная бумага»: фон #F5F2EA, панели #FAF9F5, карточки #FFFFFF,
+//    жирные чёрные контуры #080808. Плеер: белая пластинка, чернильные кнопки.
 val LightMilkBlackSurfacePalette = SharySurfacePalette(
     isLight = true,
-    glassCloudAlpha = 0.36f,
-    backgroundBase = SharyMilk,
-    barFill = lerp(SharyMilk, SharyBlack, 0.07f).copy(alpha = 0.78f),
-    barBorder = SharyBlack.copy(alpha = 0.15f),
-    middleFill = lerp(SharyMilk, SharyBlack, 0.06f).copy(alpha = 0.80f),
-    middleBorder = SharyBlack.copy(alpha = 0.14f),
-    milkShimmerSpot = SharyMilk.copy(alpha = 0.34f),
-    navIconInactive = SharyBlack.copy(alpha = 0.52f),
-    navIconSelected = SharyBlack,
-    navSelectionCircleSelected = SharyBlack.copy(alpha = 0.13f),
-    navSelectionCirclePressed = SharyBlack.copy(alpha = 0.08f),
-    transportPrimaryIcon = SharyBlack,
-    transportSecondaryIcon = SharyBlack.copy(alpha = 0.46f),
-    addCircleContainer = SharyBlack,
-    addCircleContainerPressed = lerp(SharyBlack, SharyMilk, 0.22f),
-    addCircleIcon = SharyMilk,
-    logoPrimaryBar = lerp(SharyBlack, SharyMilk, 0.42f),
-    logoSecondaryBar = SharyBlack,
-    placeholderCoverFill = SharyBlack.copy(alpha = 0.09f),
-    placeholderLogoPrimary = SharyBlack.copy(alpha = 0.36f),
-    placeholderLogoSecondary = SharyBlack.copy(alpha = 0.65f),
-    songRowFill = SharyBlack.copy(alpha = 0.06f),
-    songRowActiveFill = SharyBlack.copy(alpha = 0.13f),
-    songRowBorder = SharyBlack.copy(alpha = 0.11f),
-    recentChipFill = SharyBlack.copy(alpha = 0.08f),
-    textPrimary = SharyBlack,
-    textSecondary = SharyBlack.copy(alpha = 0.60f),
-    heartActive = SharyBlack,
-    dialogFill = lerp(SharyMilk, SharyBlack, 0.04f).copy(alpha = 0.98f),
-    dialogBorder = SharyBlack.copy(alpha = 0.18f),
-    fieldFill = SharyBlack.copy(alpha = 0.06f),
-    fieldBorder = SharyBlack.copy(alpha = 0.16f),
-    playerAccent = SharyBlack,
-    onAccent = SharyMilk,
-    playerCenterGlow = SharyBlack.copy(alpha = 0.18f),
-    playerTrackInactive = SharyBlack.copy(alpha = 0.20f),
-    // Светлая тема: пластинка — молочное стекло с серым подтоном (никакого постоянного чёрного цвета)
-    vinylDiscSurface = lerp(SharyMilk, SharyBlack, 0.30f),
-    vinylGrooveStroke = SharyMilk.copy(alpha = 0.92f),
-    vibeDeepNebula = lerp(SharyMilk, SharyBlack, 0.10f),
-    vibeDeepAura = lerp(SharyMilk, SharyBlack, 0.16f),
-    vibeRayGlow = lerp(SharyMilk, SharyBlack, 0.26f),
-    vibeMidSilk = lerp(SharyMilk, SharyBlack, 0.34f),
-    vibeBrightCrest = SharyBlack.copy(alpha = 0.72f)
+    glassCloudAlpha = 0f,
+    backgroundBase = SharyPaper,
+    barFill = SharyPaperSoft,
+    barBorder = SharyContour,
+    middleFill = SharyPaperSoft,
+    middleBorder = SharyContour,
+    milkShimmerSpot = SharyWhite.copy(alpha = 0.40f),
+    navIconInactive = SharyGraphiteDeep,
+    navIconSelected = SharyInk,
+    navSelectionCircleSelected = SharyWhite,
+    navSelectionCirclePressed = SharyPaperDim,
+    transportPrimaryIcon = SharyInk,
+    transportSecondaryIcon = SharyGraphiteDeep,
+    addCircleContainer = SharyInk,
+    addCircleContainerPressed = SharyCharcoal,
+    addCircleIcon = SharyPaper,
+    logoPrimaryBar = SharyInk,
+    logoSecondaryBar = SharyInkMuted,
+    placeholderCoverFill = SharyPaperDim,
+    placeholderLogoPrimary = SharyGraphite,
+    placeholderLogoSecondary = SharyInkMuted,
+    songRowFill = SharyWhite,
+    songRowActiveFill = SharyPaperDim,
+    songRowBorder = SharyContour,
+    recentChipFill = SharyWhite,
+    textPrimary = SharyInk,
+    textSecondary = SharyInkMuted,
+    heartActive = SharyInk,
+    dialogFill = SharyPaperSoft,
+    dialogBorder = SharyContour,
+    fieldFill = SharyWhite,
+    fieldBorder = SharyContour,
+    playerAccent = SharyInk,
+    onAccent = SharyPaper,
+    playerCenterGlow = SharyInk.copy(alpha = 0.12f),
+    playerTrackInactive = SharyLine,
+    vinylDiscSurface = SharyWhite,
+    vinylGrooveStroke = SharyGraphite,
+    vibeDeepNebula = SharyPaperDim,
+    vibeDeepAura = SharyLine,
+    vibeRayGlow = SharyLine,
+    vibeMidSilk = SharyGraphite,
+    vibeBrightCrest = SharyInk,
+    comicShadow = SharyContour
 )
 
 val LocalSharySurfacePalette = staticCompositionLocalOf {

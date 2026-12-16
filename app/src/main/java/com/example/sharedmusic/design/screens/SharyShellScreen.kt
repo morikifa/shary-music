@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextAlign
@@ -43,9 +46,11 @@ import com.example.sharedmusic.design.components.SharyBottomArea
 import com.example.sharedmusic.design.components.SharyLibraryContent
 import com.example.sharedmusic.design.components.SharyMiddleArea
 import com.example.sharedmusic.design.components.SharyRoomTransportRow
+import com.example.sharedmusic.design.components.comicShadow
 import com.example.sharedmusic.design.components.SharyTopArea
 import com.example.sharedmusic.design.components.SharyVinylPlayerContent
 import com.example.sharedmusic.design.navigation.SharyTab
+import com.example.sharedmusic.design.theme.SharyComic
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyTheme
 import com.example.sharedmusic.design.theme.SharyThemeTokens
@@ -112,6 +117,13 @@ fun SharyShellScreen(
     middleContent: @Composable BoxScope.(triggerVibeReaction: () -> Unit) -> Unit = {}
 ) {
     val surfaces = SharyThemeTokens.surfaces
+    val appContext = LocalContext.current
+    var showAppInfo by remember { mutableStateOf(false) }
+    val appVersionName = remember(appContext) {
+        runCatching {
+            appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName
+        }.getOrNull().orEmpty().ifBlank { "неизвестна" }
+    }
     val isRoomTab = selectedTab == SharyTab.ROOM
     val isInActiveRoom = isRoomTab && activeRoomCode != null
     val showVinylPlayerInLibrary =
@@ -201,6 +213,8 @@ fun SharyShellScreen(
                     internalReactionCount += 1
                     onTopSearchClick()
                 },
+                showInfoButton = selectedTab == SharyTab.PROFILE,
+                onInfoClick = { showAppInfo = true },
                 onExitRoomClick = {
                     internalReactionCount += 1
                     onExitRoomClick()
@@ -395,6 +409,29 @@ fun SharyShellScreen(
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
 
+            if (showAppInfo) {
+                AlertDialog(
+                    onDismissRequest = { showAppInfo = false },
+                    modifier = Modifier.comicShadow(
+                        RoundedCornerShape(SharyComic.RadiusLarge),
+                        color = surfaces.comicShadow
+                    ),
+                    shape = RoundedCornerShape(SharyComic.RadiusLarge),
+                    containerColor = surfaces.dialogFill,
+                    title = {
+                        Text("О приложении", color = surfaces.textPrimary)
+                    },
+                    text = {
+                        Text("SHARY\nВерсия $appVersionName", color = surfaces.textSecondary)
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showAppInfo = false }) {
+                            Text("Закрыть", color = surfaces.textPrimary)
+                        }
+                    }
+                )
+            }
+
             // Глобальное уведомление
             if (globalBannerNotice != null) {
                 LaunchedEffect(globalBannerNotice) {
@@ -409,9 +446,10 @@ fun SharyShellScreen(
                             start = 24.dp,
                             end = 24.dp
                         )
-                        .clip(RoundedCornerShape(10.dp))
+                        .comicShadow(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(surfaces.dialogFill)
-                        .border(1.dp, surfaces.dialogBorder, RoundedCornerShape(10.dp))
+                        .border(SharyComic.ContourThin, surfaces.dialogBorder, RoundedCornerShape(12.dp))
                         .padding(horizontal = 16.dp, vertical = 9.dp)
                 ) {
                     Text(
