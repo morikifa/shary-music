@@ -1263,17 +1263,18 @@ private fun SharyActiveRoomPlayerView(
                         )
                     } else {
                         val plateSize = SharyDimens.PlayerMiniPlateSize
+                        val pageSlotSize = plateSize + SharyComic.ShadowOffset * 2
                         HorizontalPager(
                             state = roomSearchPagerState,
-                            contentPadding = PaddingValues(horizontal = 26.dp + SharyComic.ShadowOffset),
-                            pageSize = PageSize.Fixed(plateSize),
+                            contentPadding = PaddingValues(horizontal = 26.dp),
+                            pageSize = PageSize.Fixed(pageSlotSize),
                             pageSpacing = 12.dp,
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxSize()
                         ) { page ->
                             val item = searchFilteredItems.getOrNull(page) ?: return@HorizontalPager
                             Box(
-                                modifier = Modifier.size(SharyDimens.PlayerMiniPlateSize),
+                                modifier = Modifier.size(pageSlotSize),
                                 contentAlignment = Alignment.TopCenter
                             ) {
                             RoomSearchPlateCard(
@@ -1464,16 +1465,19 @@ private fun SharyActiveRoomPlayerView(
                 if (plateItems.isNotEmpty()) {
                     val density = LocalDensity.current
                     val plateSize = SharyDimens.RoomMiniPlateSize
-                    val plateSizePx = with(density) { plateSize.toPx() }
+                    // Each page gets a transparent gutter around its card so the hard shadow remains
+                    // rounded instead of being clipped to the pager's square page bounds.
+                    val pageSlotSize = plateSize + SharyComic.ShadowOffset * 2
+                    val pageSlotPx = with(density) { pageSlotSize.toPx() }
                     val sliderHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
                     val verticalPad = with(density) {
-                        ((sliderHeightPx - plateSizePx) / 2f).coerceAtLeast(0f).toDp()
+                        ((sliderHeightPx - pageSlotPx) / 2f).coerceAtLeast(0f).toDp()
                     }
 
                     VerticalPager(
                         state = pagerState,
-                        contentPadding = PaddingValues(vertical = verticalPad + SharyComic.ShadowOffset),
-                        pageSize = PageSize.Fixed(plateSize),
+                        contentPadding = PaddingValues(vertical = verticalPad),
+                        pageSize = PageSize.Fixed(pageSlotSize),
                         pageSpacing = 12.dp,
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxSize()
@@ -1492,7 +1496,7 @@ private fun SharyActiveRoomPlayerView(
                         }
 
                         Box(
-                            modifier = Modifier.size(plateSize),
+                            modifier = Modifier.size(pageSlotSize),
                             contentAlignment = Alignment.TopCenter
                         ) {
                         MiniSongPlateCard(

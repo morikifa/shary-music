@@ -341,12 +341,15 @@ fun SharyProfileContent(
                 contentAlignment = Alignment.BottomCenter
             ) {
                 val plateSize = SharyDimens.PlayerMiniPlateSize
-                val sidePadding = ((maxWidth - plateSize) / 2).coerceAtLeast(0.dp)
+                // Даём каждой странице отдельный слот под падающую тень, чтобы pager не обрезал
+                // тень крайних карточек прямоугольной границей самой страницы.
+                val pageSlotSize = plateSize + SharyComic.ShadowOffset * 2
+                val sidePadding = ((maxWidth - pageSlotSize) / 2).coerceAtLeast(0.dp)
 
                 HorizontalPager(
                     state = pagerState,
-                    contentPadding = PaddingValues(horizontal = sidePadding + SharyComic.ShadowOffset),
-                    pageSize = PageSize.Fixed(plateSize),
+                    contentPadding = PaddingValues(horizontal = sidePadding),
+                    pageSize = PageSize.Fixed(pageSlotSize),
                     pageSpacing = 14.dp,
                     verticalAlignment = Alignment.Bottom,
                     modifier = Modifier.fillMaxSize()
@@ -356,36 +359,41 @@ fun SharyProfileContent(
                     val isCentered = pagerState.currentPage == page
                     val isCurrentlyPlaying = plateSong.id == currentSongId && isPlaying
 
-                    MiniSongPlateCard(
-                        title = plateSong.title,
-                        coverBitmap = plateMeta?.coverBitmap,
-                        isCentered = isCentered,
-                        isPlayingPlate = isCurrentlyPlaying,
-                        onClick = {
-                            if (pagerState.currentPage != page) {
-                                coroutineScope.launch {
-                                    pagerState.animateScrollToPage(page)
+                    Box(
+                        modifier = Modifier.size(pageSlotSize),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        MiniSongPlateCard(
+                            title = plateSong.title,
+                            coverBitmap = plateMeta?.coverBitmap,
+                            isCentered = isCentered,
+                            isPlayingPlate = isCurrentlyPlaying,
+                            onClick = {
+                                if (pagerState.currentPage != page) {
+                                    coroutineScope.launch {
+                                        pagerState.animateScrollToPage(page)
+                                    }
                                 }
-                            }
-                        },
-                        onDeleteClick = if (isCentered) {
-                            { onDeleteSong(plateSong) }
-                        } else {
-                            null
-                        },
-                        modifier = Modifier
-                            .size(plateSize)
-                            .graphicsLayer {
-                                val dist = abs(
-                                    (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
-                                ).coerceIn(0f, 1f)
-                                val archFactor = cos(dist * (PI / 2.0)).toFloat()
-                                translationY = -archLiftPx * archFactor
-                                val scale = 1.0f - 0.11f * dist
-                                scaleX = scale
-                                scaleY = scale
-                            }
-                    )
+                            },
+                            onDeleteClick = if (isCentered) {
+                                { onDeleteSong(plateSong) }
+                            } else {
+                                null
+                            },
+                            modifier = Modifier
+                                .size(plateSize)
+                                .graphicsLayer {
+                                    val dist = abs(
+                                        (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                                    ).coerceIn(0f, 1f)
+                                    val archFactor = cos(dist * (PI / 2.0)).toFloat()
+                                    translationY = -archLiftPx * archFactor
+                                    val scale = 1.0f - 0.11f * dist
+                                    scaleX = scale
+                                    scaleY = scale
+                                }
+                        )
+                    }
                 }
             }
         } else {

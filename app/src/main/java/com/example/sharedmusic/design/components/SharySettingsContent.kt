@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -201,9 +202,9 @@ fun SharySettingsContent(
             // 5 вертикальных ползунков частот (-15 дБ .. +15 дБ)
             Row(
                 modifier = Modifier
-                    .horizontalScroll(rememberScrollState())
+                    .fillMaxWidth()
                     .padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 for (bandIndex in 0 until 5) {
@@ -211,6 +212,7 @@ fun SharySettingsContent(
                     val freqLabel = EQ_BAND_LABELS[bandIndex]
 
                     EqualizerVerticalBandSlider(
+                        modifier = Modifier.weight(1f),
                         frequencyLabel = freqLabel,
                         gainDb = gainDb,
                         enabled = settings.equalizerEnabled,
@@ -600,6 +602,7 @@ private fun CompactOptionChip(
 
 @Composable
 private fun EqualizerVerticalBandSlider(
+    modifier: Modifier = Modifier,
     frequencyLabel: String,
     gainDb: Float,
     enabled: Boolean,
@@ -618,7 +621,7 @@ private fun EqualizerVerticalBandSlider(
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(46.dp)
+        modifier = modifier.widthIn(max = 52.dp)
     ) {
         Text(
             text = "$dbText дБ",
@@ -632,8 +635,8 @@ private fun EqualizerVerticalBandSlider(
 
         Canvas(
             modifier = Modifier
-                .width(30.dp)
-                .height(96.dp)
+                .width(26.dp)
+                .height(92.dp)
                 .onSizeChanged { sliderHeightPx = it.height.toFloat().coerceAtLeast(1f) }
                 .pointerInput(Unit) {
                     detectTapGestures { pos ->
