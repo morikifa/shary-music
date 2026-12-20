@@ -685,7 +685,7 @@ fun AppNavigation() {
                         isLibraryPlayerOpen = false
                         searchQuery = ""
                         isSearchActive = true
-                        selectedTab = SharyTab.LIBRARY
+                        selectedTabName = SharyTab.LIBRARY.name
                     }
                     isLibraryPlayerOpen -> {
                         isLibraryPlayerOpen = false

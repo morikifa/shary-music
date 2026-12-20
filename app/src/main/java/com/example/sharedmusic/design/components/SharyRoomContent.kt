@@ -1678,7 +1678,6 @@ private fun SharyActiveRoomPlayerView(
 }
 
 // Кружок с лупой: включает режим поиска музыки внутри комнаты
-@Composable
 // Полупрозрачная стрелка вверх над плашкой комнаты — быстрое добавление музыки
 // (как в «простой комнате»): маленький кружок над верхним краем плашки,
 // обложка под ним почти не перекрывается.
@@ -1727,6 +1726,7 @@ private fun RoomPlateAddMusicArrow(
     }
 }
 
+@Composable
 private fun RoomSearchCircleButton(
     isActive: Boolean,
     onClick: () -> Unit,
