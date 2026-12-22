@@ -72,9 +72,7 @@ object SharyDimens {
     // Увеличенный в 2 раза значок пустого списка (без стрелки и без текста)
     val EmptyStateIconSize: Dp = 200.dp
 
-    // Элементы винилового проигрывателя и уголка чата/сворачивания (одинаковый размер 64.dp)
-    val PlayerCornerTriangleSize: Dp = 64.dp
-    val PlayerVinylMaxSize: Dp = 290.dp
+    val PlayerVinylMaxSize: Dp = 316.dp
     val PlayerPlayButtonSize: Dp = 58.dp
     val PlayerMiniPlateSize: Dp = 94.dp
     val PlayerMiniPlateCornerRadius: Dp = 16.dp

@@ -1807,7 +1807,7 @@ private fun RoomSearchPlateCard(
 }
 
 // Кнопка справа от таймлайна: нота с плюсом добавляет песню в свою библиотеку,
-// а после добавления превращается в «кирпич» (кружок с горизонтальной палкой) для удаления из своего списка.
+// Для сохранённой песни корзина удаляет только локальную копию.
 @Composable
 private fun RoomLibraryStateButton(
     isAlreadySaved: Boolean,
@@ -1825,7 +1825,7 @@ private fun RoomLibraryStateButton(
 
     Box(
         modifier = Modifier
-            .size(28.dp)
+            .size(34.dp)
             .graphicsLayer {
                 val s = scaleState.value
                 scaleX = s
@@ -1844,7 +1844,7 @@ private fun RoomLibraryStateButton(
         contentAlignment = Alignment.Center
     ) {
         if (isAlreadySaved) {
-            SharyInLibraryBrickIcon(
+            SharyTrashIcon(
                 tint = surfaces.textSecondary,
                 modifier = Modifier.size(17.dp)
             )
@@ -1865,85 +1865,51 @@ private fun RoomChatCornerButton(
     modifier: Modifier = Modifier
 ) {
     val surfaces = SharyThemeTokens.surfaces
-    val interaction = remember { MutableInteractionSource() }
-    val isPressed by interaction.collectIsPressedAsState()
-    val scaleState = rememberSharyInteractiveScaleState(
-        isSelected = unreadCount > 0,
-        isPressed = isPressed,
-        pressedScale = 1.14f
-    )
-    val corner = RoundedCornerShape(topStart = 9.dp, topEnd = 20.dp, bottomEnd = 9.dp, bottomStart = 42.dp)
-    val chatDesc = Strings.text(R.string.action_open_room_chat)
-
-    Box(
-        modifier = modifier
-            .padding(2.dp).size(48.dp)
-            .semantics {
-                contentDescription = chatDesc
-                role = Role.Button
-            }
-            .comicShadow(corner, 2.dp)
-            .clip(corner)
-            .background(surfaces.songRowFill.copy(alpha = 0.88f))
-            .inkBorder(SharyComic.ContourThin, surfaces.songRowBorder, corner)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.TopEnd
+    PlayerCornerButton(
+        description = Strings.text(R.string.action_open_room_chat),
+        onClick = onClick,
+        modifier = modifier,
+        selected = unreadCount > 0
     ) {
-        Box(
-            modifier = Modifier
-                .padding(top = 9.dp, end = 9.dp)
-                .size(23.dp)
-                .graphicsLayer {
-                    val s = scaleState.value
-                    scaleX = s
-                    scaleY = s
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            SharyChatBubbleIcon(
-                tint = surfaces.textPrimary,
-                modifier = Modifier.size(20.dp)
+        SharyChatBubbleIcon(
+            tint = surfaces.textPrimary,
+            modifier = Modifier.size(20.dp)
+        )
+
+        if (unreadCount > 0) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(surfaces.textPrimary)
             )
+        }
 
-            if (unreadCount > 0) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(surfaces.textPrimary)
+        // Пульсирующий «!» рядом со значком чата, когда уведомления выключены, но пришло сообщение
+        if (showAlert) {
+            // Лёгкая пульсация: используется ОБЩИЕ часы пульсации значков (а не свой цикл кадров),
+            // значение читается только в фазе отрисовки — без рекомпозиций и лишнего нагрева
+            val pulse = MiniPlatePulseClock.state
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .offset(x = (-7).dp, y = (-6).dp)
+                    .size(13.dp)
+                    .graphicsLayer {
+                        val t = pulse.floatValue
+                        val s = 0.82f + 0.18f * kotlin.math.sin(t * 2f * PI.toFloat())
+                        scaleX = s
+                        scaleY = s
+                        alpha = 0.72f + 0.28f * (1f - kotlin.math.abs(0.5f - t) * 2f)
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                SharyAlertDotIcon(
+                    tint = surfaces.textPrimary,
+                    modifier = Modifier.size(13.dp)
                 )
-            }
-
-            // Пульсирующий «!» рядом со значком чата, когда уведомления выключены, но пришло сообщение
-            if (showAlert) {
-                // Лёгкая пульсация: используется ОБЩИЕ часы пульсации значков (а не свой цикл кадров),
-                // значение читается только в фазе отрисовки — без рекомпозиций и лишнего нагрева
-                val pulse = MiniPlatePulseClock.state
-
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .offset(x = (-7).dp, y = (-6).dp)
-                        .size(13.dp)
-                        .graphicsLayer {
-                            val t = pulse.floatValue
-                            val s = 0.82f + 0.18f * kotlin.math.sin(t * 2f * PI.toFloat())
-                            scaleX = s
-                            scaleY = s
-                            alpha = 0.72f + 0.28f * (1f - kotlin.math.abs(0.5f - t) * 2f)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    SharyAlertDotIcon(
-                        tint = surfaces.textPrimary,
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
             }
         }
     }

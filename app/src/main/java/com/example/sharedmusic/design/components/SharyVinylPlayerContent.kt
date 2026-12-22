@@ -3,8 +3,6 @@ package com.example.sharedmusic.design.components
 import com.example.sharedmusic.logic.player.seekRotation
 import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -58,12 +56,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -78,8 +73,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -196,7 +189,7 @@ fun SharyVinylPlayerContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 16.dp, bottom = 10.dp),
+                .padding(top = 10.dp, bottom = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // 1. Вращающаяся виниловая пластинка (вращается сама при игре + можно крутить пальцем для перемотки)
@@ -220,7 +213,6 @@ fun SharyVinylPlayerContent(
                     onScratchPreviewMs = { previewMs -> motion.interrupt(); vinylScratchPreviewMs = previewMs },
                     onCommitSeekMs = { targetMs -> onSeekSelectedSong(displayedSong, targetMs) },
                     modifier = Modifier
-                        .fillMaxHeight()
                         .sizeIn(
                             maxWidth = SharyDimens.PlayerVinylMaxSize,
                             maxHeight = SharyDimens.PlayerVinylMaxSize
@@ -229,7 +221,7 @@ fun SharyVinylPlayerContent(
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             // 2. Название трека + сердечко чуть правее (строго на уровне последних цифр длительности, например «04»)
             Row(
@@ -289,7 +281,7 @@ fun SharyVinylPlayerContent(
                     .padding(horizontal = 20.dp)
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             // 4. Кнопки управления (боковые Shuffle и Repeat опущены дугой ниже центральных кнопок как на фото)
             PlayerTransportControlsRow(
@@ -313,7 +305,7 @@ fun SharyVinylPlayerContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     // + ShadowOffset в высоту и снизу — жёсткая тень крайних плашек больше не обрезается
-                    .height(SharyDimens.PlayerMiniPlateSize + SharyDimens.PlayerMiniPlateArchLift + 24.dp)
+                    .height(SharyDimens.PlayerMiniPlateSize + SharyDimens.PlayerMiniPlateArchLift + 16.dp)
                     .padding(bottom = 10.dp),
                 contentAlignment = Alignment.BottomCenter
             ) {
@@ -373,120 +365,12 @@ fun SharyVinylPlayerContent(
         }
 
         // Правый верхний уголок со стрелкой вниз
-        PlayerTopRightCornerButton(
+        PlayerCornerButton(
+            description = Strings.text(R.string.action_collapse_player),
             onClick = onCollapseToList,
             modifier = Modifier.align(Alignment.TopEnd)
-        )
-    }
-}
-
-internal object TopRightCornerTriangleShape : Shape {
-    override fun createOutline(
-        size: Size,
-        layoutDirection: LayoutDirection,
-        density: Density
-    ): Outline {
-        val path = Path().apply {
-            moveTo(0f, 0f)
-            lineTo(size.width, 0f)
-            lineTo(size.width, size.height)
-            close()
-        }
-        return Outline.Generic(path)
-    }
-}
-
-@Composable
-private fun PlayerTopRightCornerButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val surfaces = SharyThemeTokens.surfaces
-    val density = LocalDensity.current
-    val interaction = remember { MutableInteractionSource() }
-    val isPressed by interaction.collectIsPressedAsState()
-
-    val bobCenterPx = with(density) { 2.0.dp.toPx() }
-    val bobAmplitudePx = with(density) { 2.2.dp.toPx() }
-    val dipOffsetPx = bobCenterPx + bobAmplitudePx
-    val arrowOffsetY = remember { Animatable(0f) }
-    var everPressed by remember { mutableStateOf(false) }
-
-    LaunchedEffect(isPressed) {
-        if (isPressed) {
-            everPressed = true
-            // В момент нажатия стрелка слегка и плавно опускается вниз
-            arrowOffsetY.animateTo(
-                targetValue = dipOffsetPx,
-                animationSpec = tween(durationMillis = 95, easing = FastOutSlowInEasing)
-            )
-            // При зажиме стрелка плавно двигается вверх-вниз (без рывка из точки dipOffsetPx)
-            var startNanos = 0L
-            val omega = (2.0 * PI * 2.15).toFloat()
-            while (true) {
-                val targetY = withFrameNanos { frameNanos ->
-                    if (startNanos == 0L) startNanos = frameNanos
-                    val elapsedSec = (frameNanos - startNanos) / 1_000_000_000f
-                    bobCenterPx + bobAmplitudePx * cos(omega * elapsedSec)
-                }
-                arrowOffsetY.snapTo(targetY)
-            }
-        } else if (everPressed) {
-            if (arrowOffsetY.value < dipOffsetPx * 0.60f) {
-                arrowOffsetY.animateTo(
-                    targetValue = dipOffsetPx * 0.85f,
-                    animationSpec = tween(durationMillis = 65, easing = FastOutSlowInEasing)
-                )
-            }
-            arrowOffsetY.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing)
-            )
-        }
-    }
-
-    val bgColorState = animateColorAsState(
-        targetValue = if (isPressed) {
-            surfaces.playerAccent.copy(alpha = 0.80f)
-        } else {
-            surfaces.playerAccent
-        },
-        animationSpec = tween(110),
-        label = "cornerTriangleColor"
-    )
-    val collapseDesc = Strings.text(R.string.action_collapse_player)
-
-    Box(
-        modifier = modifier
-            .size(SharyDimens.PlayerCornerTriangleSize)
-            .semantics {
-                contentDescription = collapseDesc
-                role = Role.Button
-            }
-            .clip(TopRightCornerTriangleShape)
-            .drawBehind {
-                drawRect(color = bgColorState.value)
-            }
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.TopEnd
-    ) {
-        Box(
-            modifier = Modifier
-                .padding(top = 10.dp, end = 10.dp)
-                .size(22.dp)
-                .graphicsLayer {
-                    translationY = arrowOffsetY.value
-                },
-            contentAlignment = Alignment.Center
         ) {
-            SharyChevronDownIcon(
-                tint = surfaces.onAccent,
-                modifier = Modifier.fillMaxSize()
-            )
+            SharyChevronDownIcon(tint = surfaces.textPrimary, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -888,7 +772,7 @@ internal fun PlayerTimelineSection(
             .clip(timelineShape)
             .background(surfaces.songRowFill.copy(alpha = 0.88f))
             .inkBorder(SharyComic.ContourBold, surfaces.songRowBorder, timelineShape)
-            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .padding(horizontal = 12.dp, vertical = 5.dp)
     ) {
         Canvas(
             modifier = Modifier
