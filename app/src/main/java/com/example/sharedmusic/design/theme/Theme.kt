@@ -64,6 +64,7 @@ fun SharyTheme(
     darkTheme: Boolean = true,
     themeMode: SharyThemeMode? = null,
     preset: SharyColorPreset = SharyColorPreset.MILK_BLACK,
+    forceLightSystemBars: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val resolvedMode = themeMode ?: if (darkTheme) SharyThemeMode.GRAY else SharyThemeMode.LIGHT
@@ -92,8 +93,9 @@ fun SharyTheme(
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
             val controller = WindowCompat.getInsetsController(window, view)
-            controller.isAppearanceLightStatusBars = surfacePalette.isLight
-            controller.isAppearanceLightNavigationBars = surfacePalette.isLight
+            val lightBars = forceLightSystemBars || surfacePalette.isLight
+            controller.isAppearanceLightStatusBars = lightBars
+            controller.isAppearanceLightNavigationBars = lightBars
         }
     }
 

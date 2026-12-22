@@ -35,7 +35,7 @@ import com.example.sharedmusic.design.components.SharyRoomPersonalSettingsDialog
 import com.example.sharedmusic.design.components.SharySettingsContent
 import com.example.sharedmusic.design.room.rememberRoomExtendedController
 import com.example.sharedmusic.design.screens.SharyShellScreen
-import com.example.sharedmusic.design.theme.SharyTheme
+import com.example.sharedmusic.design.screens.SharyLaunchHost
 import com.example.sharedmusic.localization.Strings
 import com.example.sharedmusic.logic.library.FavoriteSongsStore
 import com.example.sharedmusic.logic.library.RoomCacheCleaner
@@ -66,7 +66,7 @@ import kotlinx.coroutines.withContext
 // - защита от дубликатов, фильтр «Только безопасные MP3», режим «Только по Wi-Fi», работающий эквалайзер и таймер сна;
 // - полная связка с RoomController и MusicViewModel партнёра.
 @Composable
-fun AppNavigation() {
+fun AppNavigation(isFreshLaunch: Boolean = false) {
     val activityContext = LocalContext.current
     val appContext = activityContext.applicationContext
     val musicViewModel: MusicViewModel = viewModel()
@@ -627,7 +627,11 @@ fun AppNavigation() {
         }
     }
 
-    SharyTheme(themeMode = appSettings.themeMode) {
+    SharyLaunchHost(
+        isFreshLaunch = isFreshLaunch,
+        themeMode = appSettings.themeMode,
+        motionMultiplier = appSettings.vibeMotionLevel.multiplier
+    ) {
         SharyShellScreen(
             selectedTab = selectedTab,
             onTabSelect = { tab ->

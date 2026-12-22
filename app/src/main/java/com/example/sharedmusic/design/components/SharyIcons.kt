@@ -270,7 +270,8 @@ fun SharyProfileIcon(
 fun SharyLogoMark(
     primaryColor: Color,
     secondaryColor: Color,
-    modifier: Modifier = Modifier.size(SharyDimens.TopBarIconSize)
+    modifier: Modifier = Modifier.size(SharyDimens.TopBarIconSize),
+    barGrowth: ((Int) -> Float)? = null
 ) {
     Canvas(modifier = modifier) {
         val s = size.minDimension
@@ -281,16 +282,21 @@ fun SharyLogoMark(
         val barWidth = 0.041f * scale
         val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
 
-        for (bar in SHARY_LOGO_BARS) {
+        SHARY_LOGO_BARS.forEachIndexed { index, bar ->
+            val growth = barGrowth?.invoke(index) ?: 1f
+            val isTip = index == 0 || index == SHARY_LOGO_BARS.lastIndex
+            if (!isTip && growth <= 0f) return@forEachIndexed
             val xc = ox + s * 0.5f + (bar.cx - 0.49635f) * scale
             val yt = oy + s * 0.5f + (bar.yTop - 0.52465f) * scale
             val yb = oy + s * 0.5f + (bar.yBottom - 0.52465f) * scale
             val barColor = if (bar.isSecondary) secondaryColor else primaryColor
 
+            val height = barWidth + (yb - yt - barWidth).coerceAtLeast(0f) * growth
             drawRoundRect(
                 color = barColor,
-                topLeft = Offset(xc - barWidth / 2f, yt),
-                size = Size(barWidth, (yb - yt).coerceAtLeast(barWidth)),
+                alpha = if (isTip) 1f else (growth * 4f).coerceAtMost(1f),
+                topLeft = Offset(xc - barWidth / 2f, (yt + yb - height) / 2f),
+                size = Size(barWidth, height),
                 cornerRadius = radius
             )
         }
