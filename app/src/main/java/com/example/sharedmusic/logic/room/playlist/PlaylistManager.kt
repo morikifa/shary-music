@@ -13,7 +13,7 @@ import java.util.concurrent.CountDownLatch
 class PlaylistManager(
     private val room: RoomController
 ) {
-    fun shareSong(song: Song) {
+    fun shareSong(song: Song, onPublished: () -> Unit) {
         val roomCode = room.currentRoomCode
         val uid = room.auth.currentUser?.uid
 
@@ -111,6 +111,7 @@ class PlaylistManager(
                             Strings.text(R.string.ui_listeners, recipientUids.size)
                         }
                         room.statusMessage = Strings.text(R.string.ui_song_sent, extra)
+                        if (room.currentRoomCode == roomCode) onPublished()
                     }
                     .addOnFailureListener { error ->
                         room.isBusy = false

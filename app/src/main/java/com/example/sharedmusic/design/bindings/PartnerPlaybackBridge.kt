@@ -13,7 +13,6 @@ import com.example.sharedmusic.localization.Strings
 import com.example.sharedmusic.logic.model.RemotePlaybackCommand
 import com.example.sharedmusic.logic.model.Song
 import com.example.sharedmusic.logic.room.RoomController
-import com.example.sharedmusic.logic.room.playlist.playableSongs
 import com.example.sharedmusic.logic.settings.AppSettingsStore
 import com.example.sharedmusic.logic.viewmodel.MusicViewModel
 import java.util.concurrent.ConcurrentHashMap
@@ -30,6 +29,7 @@ fun PartnerPlaybackBridge(
     musicViewModel: MusicViewModel,
     connectionManager: RoomController,
     userLibrarySongs: List<Song>,
+    onRoomTrackEnded: (Song) -> Unit,
     isRepeatEnabled: Boolean,
     isShuffleEnabled: Boolean,
     wifiOnlyTransfers: Boolean = false,
@@ -43,6 +43,7 @@ fun PartnerPlaybackBridge(
     val appContext = LocalContext.current.applicationContext
     val remoteScope = rememberCoroutineScope()
 
+    val latestRoomEnd by rememberUpdatedState(onRoomTrackEnded)
     val latestLibrarySongs by rememberUpdatedState(userLibrarySongs)
     val latestRepeat by rememberUpdatedState(isRepeatEnabled)
     val latestShuffle by rememberUpdatedState(isShuffleEnabled)
@@ -75,21 +76,7 @@ fun PartnerPlaybackBridge(
             if (connectionManager.currentRoomCode != null) {
                 if (!connectionManager.canControlPlayback()) return@setOnTrackEnded
 
-                val localSongs = musicViewModel.songs.value
-                val playlist = connectionManager.roomTracks.playableSongs(localSongs)
-                if (playlist.isEmpty()) return@setOnTrackEnded
-
-                when {
-                    latestRepeat -> musicViewModel.playSong(ended)
-                    latestShuffle && playlist.size > 1 -> {
-                        val candidates = playlist.filter { it.id != ended.id }
-                        candidates.randomOrNull()?.let(musicViewModel::playSong)
-                    }
-                    else -> {
-                        val next = musicViewModel.nextSongAfter(ended.id, playlist) ?: return@setOnTrackEnded
-                        musicViewModel.playSong(next)
-                    }
-                }
+                if (latestRepeat) musicViewModel.playSong(ended) else latestRoomEnd(ended)
             } else {
                 val playlist = latestLibrarySongs.ifEmpty { musicViewModel.songs.value }
                 if (playlist.isEmpty()) return@setOnTrackEnded

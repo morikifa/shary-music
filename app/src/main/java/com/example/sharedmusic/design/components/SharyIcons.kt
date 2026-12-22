@@ -1679,32 +1679,6 @@ fun SharyNotePlusIcon(
     }
 }
 
-// Значок «кирпич» (кружок и горизонтальная палка, не касающаяся границ): песня уже в своей библиотеке
-@Composable
-fun SharyInLibraryBrickIcon(
-    tint: Color,
-    modifier: Modifier = Modifier.size(18.dp)
-) {
-    Canvas(modifier = modifier) {
-        val u = size.minDimension / 24f
-        val stroke = Stroke(width = 1.9f * u, cap = StrokeCap.Round)
-
-        drawCircle(
-            color = tint,
-            radius = 8.4f * u,
-            center = Offset(12f * u, 12f * u),
-            style = stroke
-        )
-        drawLine(
-            color = tint,
-            start = Offset(7.4f * u, 12f * u),
-            end = Offset(16.6f * u, 12f * u),
-            strokeWidth = 1.9f * u,
-            cap = StrokeCap.Round
-        )
-    }
-}
-
 // Маленький значок уведомления (восклицательный знак в кружке) для пульсирующей метки у чата
 @Composable
 fun SharyAlertDotIcon(

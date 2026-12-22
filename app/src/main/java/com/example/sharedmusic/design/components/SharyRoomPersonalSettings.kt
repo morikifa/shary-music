@@ -9,14 +9,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,7 +39,6 @@ fun SharyRoomPersonalSettingsDialog(
     onDismiss: () -> Unit
 ) {
     val surfaces = SharyThemeTokens.surfaces
-    val shape = RoundedCornerShape(18.dp)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -52,7 +48,8 @@ fun SharyRoomPersonalSettingsDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 3.dp, top = 3.dp, end = 8.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
@@ -171,18 +168,5 @@ internal fun SharyMiniSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    val surfaces = SharyThemeTokens.surfaces
-    Switch(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        modifier = Modifier.size(width = 40.dp, height = 23.dp),
-        colors = SwitchDefaults.colors(
-            checkedThumbColor = surfaces.onAccent,
-            checkedTrackColor = surfaces.playerAccent,
-            checkedBorderColor = surfaces.onAccent.copy(alpha = 0.28f),
-            uncheckedThumbColor = surfaces.textSecondary,
-            uncheckedTrackColor = surfaces.fieldFill,
-            uncheckedBorderColor = surfaces.fieldBorder
-        )
-    )
+    MonochromeSwitch(checked, onCheckedChange)
 }

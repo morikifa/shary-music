@@ -12,7 +12,9 @@ import androidx.compose.ui.unit.sp
 
 internal fun Modifier.songMarquee() = basicMarquee(
     iterations = Int.MAX_VALUE,
-    velocity = 80.dp
+    initialDelayMillis = 0,
+    repeatDelayMillis = 0,
+    velocity = 45.dp
 )
 
 @Composable
