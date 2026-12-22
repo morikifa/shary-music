@@ -351,7 +351,4 @@
   <string name="transfer_http_error">File transfer error (HTTP %1$s)</string>
   <string name="room_no_tracks">No songs in this room yet</string>
   <string name="working">Loading…</string>
-  <string name="no_other_room_tracks">No other tracks in this room yet</string>
-  <string name="share_and_play_prompt">Share “%1$s” with the room and start playback?</string>
-  <string name="share_and_play">Share and play</string>
 </resources>

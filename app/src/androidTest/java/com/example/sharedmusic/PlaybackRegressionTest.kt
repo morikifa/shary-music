@@ -27,6 +27,7 @@ import com.example.sharedmusic.logic.room.playlist.skipTarget
 import com.example.sharedmusic.logic.settings.AppSettingsState
 import com.google.firebase.FirebaseApp
 import com.google.firebase.database.FirebaseDatabase
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.*
 import org.junit.Rule
@@ -54,31 +55,30 @@ class PlaybackRegressionTest {
         val database = FirebaseDatabase.getInstance(FirebaseConfig.DATABASE_URL)
         database.goOffline()
         val room = RoomController(context)
-        var current by mutableStateOf(songs.first())
+        val steps = MutableSharedFlow<Int>(extraBufferCapacity = 16)
         var shuffle by mutableStateOf(false)
         val position = MutableStateFlow(45_000L)
         val duration = MutableStateFlow(120_000L)
-        fun skip(backwards: Boolean) {
-            current = queue.skipTarget(current, backwards, shuffle)!!.localCopy(songs)!!
-        }
         try {
             room.currentRoomCode = "TEST00"
-            room.roomTracks.addAll(queue)
+            room.roomTracks.addAll(queue.mapIndexed { i, track -> track.copy(addedAt = i.toLong()) })
             room.myRole = RoomRole.ADMIN
             compose.setContent {
                 val extended = remember { RoomExtendedController(room) }
                 SharyTheme {
                     SharyShellScreen(
                         SharyTab.ROOM, {}, {}, activeRoomCode = "TEST00", showRoomTransport = true,
-                        onPreviousClick = { skip(true) }, onNextClick = { skip(false) },
+                        onPreviousClick = { steps.tryEmit(-1) }, onNextClick = { steps.tryEmit(1) },
                         isShuffleEnabled = shuffle, onShuffleClick = { shuffle = !shuffle },
                         vibeMotionMultiplier = 0f,
                         roomMiddleContent = {
                             SharyRoomMiddleContent(
-                                room, extended, songs, songs, current.id, emptySet(), false,
-                                position, duration, {}, { _, _ -> }, {}, {}, { _, _ -> },
+                                room, extended, songs, songs, songs.first().id, emptySet(), false,
+                                position, duration, { fail("Browsing started playback") },
+                                { _, _ -> fail("Browsing downloaded a song") },
+                                { fail("Browsing shared a song") }, {}, { _, _ -> },
                                 { _, _ -> }, { _, _ -> }, {}, {}, autoDownloadRoomTracks = false,
-                                isShuffleEnabled = shuffle, onShuffleClick = { shuffle = !shuffle }
+                                roomSteps = steps
                             )
                         }
                     )
@@ -86,26 +86,35 @@ class PlaybackRegressionTest {
             }
             fun tap(id: Int) = compose.onNodeWithContentDescription(Strings.text(id))
                 .performTouchInput { click(center) }
+            val title = compose.onNodeWithTag("roomTrackTitle")
+            title.assertTextEquals("First")
             tap(R.string.action_previous)
-            compose.runOnIdle { assertEquals(songs.last(), current) }
+            title.assertTextEquals("Third")
             tap(R.string.action_next)
-            compose.runOnIdle { assertEquals(songs.first(), current) }
+            title.assertTextEquals("First")
             compose.onNodeWithContentDescription(Strings.text(R.string.action_search))
                 .performScrollTo().performClick()
             compose.onNodeWithText(Strings.text(R.string.action_sort_date_desc)).assertDoesNotExist()
+            // The search pager is ordered newest first, the vertical pager uses room order.
             tap(R.string.action_next)
-            compose.runOnIdle { assertEquals(songs[1], current) }
+            title.assertTextEquals("Third")
             tap(R.string.action_previous)
-            compose.runOnIdle { assertEquals(songs.first(), current) }
-            val shuffleButton = hasContentDescription(Strings.text(R.string.action_shuffle))
-            val insideCard = hasAnyAncestor(hasScrollAction())
-            compose.onNode(shuffleButton and insideCard)
-                .performScrollTo().assertIsDisplayed().performTouchInput { click(center) }
-            compose.runOnIdle { assertTrue("Shuffle from the search card", shuffle) }
-            compose.onNode(shuffleButton and !insideCard)
-                .assertIsSelected().performTouchInput { click(center) }
-            compose.runOnIdle { assertFalse("Shuffle from the bottom bar", shuffle) }
-            compose.onNodeWithContentDescription(Strings.text(R.string.action_add_songs)).assertExists()
+            title.assertTextEquals("First")
+            val pager = compose.onNodeWithTag("roomSearchPager")
+            pager.performScrollTo().performScrollToIndex(1)
+            title.assertTextEquals("Second")
+            tap(R.string.action_next)
+            title.assertTextEquals("First")
+            compose.onNodeWithContentDescription(Strings.text(R.string.action_shuffle))
+                .performTouchInput { click(center) }.assertIsSelected()
+            compose.runOnIdle { assertTrue("Shuffle from the bottom bar", shuffle) }
+            tap(R.string.action_previous)
+            title.assertTextEquals("Second")
+            val add = compose.onNodeWithContentDescription(Strings.text(R.string.action_add_songs))
+            val buttonCenter = add.performScrollTo().fetchSemanticsNode().boundsInRoot.center.x
+            val titleEnd = title.fetchSemanticsNode().boundsInRoot.right
+            val rightEdge = pager.fetchSemanticsNode().boundsInRoot.right
+            assertEquals((titleEnd + rightEdge) / 2f, buttonCenter, 2f)
             compose.onNodeWithContentDescription(Strings.text(R.string.ui_remove_song_from_my_library)).assertExists()
         } finally {
             compose.runOnUiThread {

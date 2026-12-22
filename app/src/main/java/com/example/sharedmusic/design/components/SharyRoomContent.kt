@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -54,10 +55,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -83,6 +82,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -134,8 +134,10 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emptyFlow
 
 // Элемент вертикального слайдера мини-пластинок справа в Комнате
 private data class RoomBrowsePlate(
@@ -368,8 +370,7 @@ fun SharyRoomMiddleContent(
     onSearchExpandedChange: (Boolean) -> Unit = {},
     forceSearchClosed: Boolean = false,
     autoDownloadRoomTracks: Boolean = true,
-    isShuffleEnabled: Boolean = false,
-    onShuffleClick: () -> Unit = {},
+    roomSteps: Flow<Int> = emptyFlow(),
     searchCloseRequests: Int = 0,
     modifier: Modifier = Modifier
 ) {
@@ -413,8 +414,7 @@ fun SharyRoomMiddleContent(
                     onSearchExpandedChange = onSearchExpandedChange,
                     forceSearchClosed = forceSearchClosed,
                     autoDownloadRoomTracks = autoDownloadRoomTracks,
-                    isShuffleEnabled = isShuffleEnabled,
-                    onShuffleClick = onShuffleClick,
+                    roomSteps = roomSteps,
                     searchCloseRequests = searchCloseRequests
                 )
             }
@@ -865,12 +865,10 @@ private fun SharyActiveRoomPlayerView(
     onSearchExpandedChange: (Boolean) -> Unit,
     forceSearchClosed: Boolean = false,
     autoDownloadRoomTracks: Boolean = true,
-    isShuffleEnabled: Boolean = false,
-    onShuffleClick: () -> Unit = {},
+    roomSteps: Flow<Int> = emptyFlow(),
     searchCloseRequests: Int = 0
 ) {
     val surfaces = SharyThemeTokens.surfaces
-    val coroutineScope = rememberCoroutineScope()
     // Поиск по музыке внутри комнаты: среднее окно переворачивается (пластинка «ложится» вниз),
     // сверху строка поиска, а названия песен уходят в горизонтальный слайдер.
     // Настройка автозагрузки: когда включена, полученные из комнаты песни автоматически
@@ -1013,13 +1011,13 @@ private fun SharyActiveRoomPlayerView(
             0
         } else {
             val byBrowse = plateItems.indexOfFirst {
-                it.id == browsedPlateId || it.localSong?.id == browsedPlateId
+                browsedPlateId != null && (it.id == browsedPlateId || it.localSong?.id == browsedPlateId)
             }
             if (byBrowse >= 0) {
                 byBrowse
             } else {
                 val byCurrent = plateItems.indexOfFirst {
-                    it.id == currentSongId || it.localSong?.id == currentSongId
+                    currentSongId != null && (it.id == currentSongId || it.localSong?.id == currentSongId)
                 }
                 byCurrent.coerceAtLeast(0)
             }
@@ -1086,30 +1084,6 @@ private fun SharyActiveRoomPlayerView(
         initialPage = selectedPlateIndex,
         pageCount = { max(plateItems.size, 1) }
     )
-    var programmaticScrollCount by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(selectedPlateIndex, plateItems.size, isRoomSearchOpen) {
-        if (isRoomSearchOpen) return@LaunchedEffect
-        if (plateItems.isNotEmpty() && selectedPlateIndex in plateItems.indices && selectedPlateIndex != pagerState.currentPage) {
-            programmaticScrollCount += 1
-            try {
-                pagerState.animateScrollToPage(selectedPlateIndex)
-            } finally {
-                programmaticScrollCount = (programmaticScrollCount - 1).coerceAtLeast(0)
-            }
-        }
-    }
-
-    LaunchedEffect(pagerState, plateItems, isRoomSearchOpen) {
-        if (isRoomSearchOpen) return@LaunchedEffect
-        snapshotFlow { pagerState.settledPage }.collect { page ->
-            if (programmaticScrollCount == 0 && page in plateItems.indices) {
-                browsedPlateId = plateItems.getOrNull(page)?.id ?: return@collect
-            }
-        }
-    }
-
-    val rightSliderColumnWidth = 116.dp
 
     // Отфильтрованный по строке поиска список плашек для горизонтального слайдера в режиме поиска
     val searchFilteredItems = remember(
@@ -1139,12 +1113,34 @@ private fun SharyActiveRoomPlayerView(
         pageCount = { max(searchFilteredItems.size, 1) }
     )
 
-    LaunchedEffect(isRoomSearchOpen, searchFilteredItems, displayedPlate?.id) {
-        if (isRoomSearchOpen && searchFilteredItems.isNotEmpty()) {
-            val index = searchFilteredItems.indexOfFirst { it.id == displayedPlate?.id }
-            if (roomSearchPagerState.currentPage != index.coerceAtLeast(0)) {
-                roomSearchPagerState.animateScrollToPage(index.coerceAtLeast(0))
-            }
+    val visibleItems = if (isRoomSearchOpen) searchFilteredItems else plateItems
+    val activePager = if (isRoomSearchOpen) roomSearchPagerState else pagerState
+
+    // Both layouts use the same selection, including after sorting or filtering.
+    LaunchedEffect(activePager, visibleItems, displayedPlate?.id) {
+        if (visibleItems.isEmpty()) return@LaunchedEffect
+        val index = visibleItems.indexOfFirst { it.id == displayedPlate?.id }
+        if (index < 0) {
+            browsedPlateId = visibleItems.first().id
+        } else if (activePager.currentPage != index || activePager.currentPageOffsetFraction != 0f) {
+            activePager.animateScrollToPage(index)
+        }
+    }
+
+    LaunchedEffect(activePager, visibleItems) {
+        // The initial page can still belong to the previous order or layout.
+        snapshotFlow { activePager.settledPage }.drop(1).collect { page ->
+            visibleItems.getOrNull(page)?.let { browsedPlateId = it.id }
+        }
+    }
+
+    LaunchedEffect(roomSteps, activePager, visibleItems) {
+        roomSteps.collect { step ->
+            if (visibleItems.size < 2) return@collect
+            // Use the requested selection during a running animation so quick taps accumulate.
+            val selected = visibleItems.indexOfFirst { it.id == browsedPlateId }
+            val from = if (selected >= 0) selected else activePager.currentPage
+            browsedPlateId = visibleItems[(from + step + visibleItems.size) % visibleItems.size].id
         }
     }
 
@@ -1183,6 +1179,7 @@ private fun SharyActiveRoomPlayerView(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(25.dp)
+                            .testTag("roomTrackTitle")
                     )
 
                     Spacer(modifier = Modifier.height(4.dp))
@@ -1265,7 +1262,7 @@ private fun SharyActiveRoomPlayerView(
                             pageSize = PageSize.Fixed(pageSlotSize),
                             pageSpacing = 12.dp,
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize().testTag("roomSearchPager")
                         ) { page ->
                             val item = searchFilteredItems.getOrNull(page) ?: return@HorizontalPager
                             Box(
@@ -1303,70 +1300,60 @@ private fun SharyActiveRoomPlayerView(
             }
 
             if (isRoomSearchOpen) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(
-                        modifier = Modifier.weight(1f).padding(start = 14.dp, end = 6.dp, top = 4.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
+                Column(Modifier.fillMaxWidth().padding(start = 14.dp, top = 4.dp)) {
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        // Measure short titles at their natural width. Long titles scroll before
+                        // reaching the space reserved for the add button and its shadow.
+                        val reserved = if (canShare) 72.dp else 14.dp
+                        val titleWidth = (maxWidth - reserved).coerceAtLeast(0.dp)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             MarqueeLabel(
                                 title = headerTitle,
                                 textColor = surfaces.textPrimary,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.fillMaxWidth().height(19.dp)
+                                modifier = Modifier.widthIn(max = titleWidth).testTag("roomTrackTitle")
                             )
-                        }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = formatSongDuration(shownPosMs),
-                                color = surfaces.textPrimary.copy(alpha = 0.82f),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "/",
-                                color = surfaces.textSecondary.copy(alpha = 0.6f),
-                                fontSize = 11.sp
-                            )
-                            Text(
-                                text = formatSongDuration(totalDurMs),
-                                color = surfaces.textSecondary,
-                                fontSize = 11.sp
-                            )
-                            if (canShowDownloadIcon) {
-                                RoomLibraryStateButton(
-                                    isAlreadySaved = isAlreadyInUserLibrary,
-                                    onClick = {
-                                        if (isAlreadyInUserLibrary) {
-                                            onRemoveRoomTrackFromLibrary(headerRoomTrack, headerSong)
-                                        } else {
-                                            onSaveRoomTrackToLibrary(headerRoomTrack, headerSong)
-                                        }
-                                    }
-                                )
+                            if (canShare) {
+                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                    RoomAddSongButton(onAddNewSongsToRoomClick)
+                                }
                             }
                         }
                     }
-                    RoomTransportButton(
-                        label = Strings.text(R.string.action_shuffle),
-                        isToggled = isShuffleEnabled,
-                        isPrimary = false,
-                        onClick = onShuffleClick
-                    ) { tint ->
-                        SharyShuffleIcon(tint = tint)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = formatSongDuration(shownPosMs),
+                            color = surfaces.textPrimary.copy(alpha = 0.82f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "/",
+                            color = surfaces.textSecondary.copy(alpha = 0.6f),
+                            fontSize = 11.sp
+                        )
+                        Text(
+                            text = formatSongDuration(totalDurMs),
+                            color = surfaces.textSecondary,
+                            fontSize = 11.sp
+                        )
+                        if (canShowDownloadIcon) {
+                            RoomLibraryStateButton(
+                                isAlreadySaved = isAlreadyInUserLibrary,
+                                onClick = {
+                                    if (isAlreadyInUserLibrary) {
+                                        onRemoveRoomTrackFromLibrary(headerRoomTrack, headerSong)
+                                    } else {
+                                        onSaveRoomTrackToLibrary(headerRoomTrack, headerSong)
+                                    }
+                                }
+                            )
+                        }
                     }
-                    if (canShare) {
-                        Spacer(Modifier.width(8.dp))
-                        RoomAddSongButton(onAddNewSongsToRoomClick)
-                    }
-                    Spacer(Modifier.width(14.dp))
                 }
             }
 
@@ -1380,13 +1367,13 @@ private fun SharyActiveRoomPlayerView(
                 val stageW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
                 val stageH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
 
-                val rightColPx = with(density) { rightSliderColumnWidth.toPx() }
-                val arcGapPx = with(density) { 9.dp.toPx() }
-                val edgeMarginPx = with(density) { 8.dp.toPx() }
-
-                val maxRadiusByHeight = (stageH * 0.43f) - arcGapPx
-                val maxRadiusByWidth = ((stageW - rightColPx - arcGapPx - edgeMarginPx) / 1.16f)
-                val discRadiusPx = min(maxRadiusByHeight, maxRadiusByWidth).coerceAtLeast(60f)
+                val actionCount = 2 + (if (showSyncButton) 1 else 0) + (if (canShare) 1 else 0)
+                val vinyl = remember(stageW, stageH, actionCount, density) {
+                    density.roomVinylGeometry(stageW, stageH, actionCount)
+                }
+                val arcGapPx = vinyl.arcGap
+                val discRadiusPx = vinyl.radius
+                val normalVinylCy = vinyl.centerY
 
                 // В обычном режиме пластинка прижата влево («половина»), в режиме поиска —
                 // «переворачивается» вниз окна по центру и УВЕЛИЧИВАЕТСЯ (по референсу),
@@ -1397,10 +1384,9 @@ private fun SharyActiveRoomPlayerView(
                 ).coerceAtLeast(8f)
                 val searchDiscRadiusPx = discRadiusPx +
                     (targetSearchRadiusPx - discRadiusPx) * searchTransition
-                val normalVinylCx = discRadiusPx * 0.16f
+                val normalVinylCx = vinyl.centerX
                 val vinylCx = normalVinylCx + (stageW * 0.5f - normalVinylCx) * searchTransition
                 // Пластинка плавно «ложится» к нижнему краю при открытии поиска.
-                val normalVinylCy = stageH * 0.46f
                 val targetVinylCy = stageH - searchDiscRadiusPx * 0.24f
                 val vinylCy = normalVinylCy + (targetVinylCy - normalVinylCy) * searchTransition
                 val arcRadiusPx = searchDiscRadiusPx + arcGapPx
@@ -1414,6 +1400,7 @@ private fun SharyActiveRoomPlayerView(
                     currentProgressFraction = progressFraction,
                     motion = motion,
                     searchProgress = searchTransition,
+                    normalHalfSweep = vinyl.halfSweep,
                     vinylCx = vinylCx,
                     vinylCy = vinylCy,
                     discRadiusPx = searchDiscRadiusPx,
@@ -1438,7 +1425,7 @@ private fun SharyActiveRoomPlayerView(
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .width(rightSliderColumnWidth)
+                    .width(RoomSliderWidth)
                     .fillMaxHeight()
                     .padding(top = 64.dp, bottom = 68.dp, end = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -1495,17 +1482,6 @@ private fun SharyActiveRoomPlayerView(
                                 showStatusOverlay = true,
                                 onClick = {
                                     browsedPlateId = item.id
-                                    if (pagerState.currentPage != page) {
-                                        coroutineScope.launch {
-                                            programmaticScrollCount += 1
-                                            try {
-                                                pagerState.animateScrollToPage(page)
-                                            } finally {
-                                                programmaticScrollCount = (programmaticScrollCount - 1).coerceAtLeast(0)
-                                            }
-                                        }
-                                    }
-
                                     if (connectionManager.isBusy) {
                                         extendedRoom.toastNotice = Strings.text(R.string.ui_wait_for_the_current_transfer_to_finish)
                                         return@MiniSongPlateCard
@@ -1569,15 +1545,15 @@ private fun SharyActiveRoomPlayerView(
             val isFav = favId != null && favId in favoriteSongIds
 
             Row(
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = RoomActionsEnd, bottom = RoomActionsBottom),
+                horizontalArrangement = Arrangement.spacedBy(RoomActionSpacing),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Кружок с лупой: слева от значка добавления музыки (для всех участников)
                 RoomSearchCircleButton(
                     isActive = false,
                     onClick = { isRoomSearchOpen = true },
-                    sizeDp = 42.dp
+                    sizeDp = RoomActionSize
                 )
 
                 // Значок синхронизации: у всех, кроме единственного главного админа
@@ -1585,7 +1561,7 @@ private fun SharyActiveRoomPlayerView(
                     RoomSyncButton(
                         isSyncEnabled = isSyncListeningEnabled,
                         onClick = onToggleSyncListening,
-                        iconBoxSize = 42.dp
+                        iconBoxSize = RoomActionSize
                     )
                 }
 
@@ -1599,7 +1575,7 @@ private fun SharyActiveRoomPlayerView(
                     isFavorite = isFav,
                     onClick = { if (favId != null) onToggleFavoriteSong(favId) },
                     enabled = favId != null,
-                    diameter = 42.dp,
+                    diameter = RoomActionSize,
                     iconSize = 20.dp
                 )
             }
@@ -1625,7 +1601,7 @@ private fun RoomAddSongButton(onClick: () -> Unit) {
 
     Box(
         modifier = Modifier
-            .size(42.dp)
+            .size(RoomActionSize)
             .graphicsLayer {
                 val s = addScale.value
                 scaleX = s
@@ -1925,7 +1901,8 @@ internal fun RoomHalfVinylWithArcScrubber(
     arcRadiusPx: Float,
     onScratchPreviewMs: (Long?) -> Unit,
     onCommitSeekMs: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    normalHalfSweep: Float = 66f
 ) {
     val surfaces = SharyThemeTokens.surfaces
     val density = LocalDensity.current
@@ -1933,8 +1910,9 @@ internal fun RoomHalfVinylWithArcScrubber(
     val minDeadZonePx = with(density) { 10.dp.toPx() }
 
     val rotationDeg = motion.degrees
-    val arcStartDeg = -66f - 98f * searchProgress
-    val arcSweepTotalDeg = 132f + 16f * searchProgress
+    val halfSweep = normalHalfSweep + (74f - normalHalfSweep) * searchProgress
+    val arcStartDeg = -90f * searchProgress - halfSweep
+    val arcSweepTotalDeg = 2f * halfSweep
 
     var isUserScrubbing by remember { mutableStateOf(false) }
 
@@ -2005,7 +1983,7 @@ internal fun RoomHalfVinylWithArcScrubber(
     }
 
     Box(
-        modifier = modifier.pointerInput(songKey, vinylCx, vinylCy, discRadiusPx, arcRadiusPx) {
+        modifier = modifier.pointerInput(songKey, vinylCx, vinylCy, discRadiusPx, arcRadiusPx, arcStartDeg, arcSweepTotalDeg) {
             val twoPi = (2.0 * PI).toFloat()
             val radToDeg = (180.0 / PI).toFloat()
 
