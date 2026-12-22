@@ -109,7 +109,7 @@ fun SharyRoomTransportRow(
 }
 
 @Composable
-private fun RoomTransportButton(
+internal fun RoomTransportButton(
     label: String,
     isToggled: Boolean,
     isPrimary: Boolean,

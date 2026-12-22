@@ -351,4 +351,7 @@
   <string name="transfer_http_error">Ошибка передачи файла (HTTP %1$s)</string>
   <string name="room_no_tracks">В комнате пока нет песен</string>
   <string name="working">Загрузка…</string>
+  <string name="no_other_room_tracks">Других песен в комнате пока нет</string>
+  <string name="share_and_play_prompt">Добавить «%1$s» в комнату и включить для участников?</string>
+  <string name="share_and_play">Добавить и включить</string>
 </resources>

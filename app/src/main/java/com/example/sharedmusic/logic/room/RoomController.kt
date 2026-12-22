@@ -274,7 +274,7 @@ class RoomController(context: Context) {
         return currentRoomCode != null && myRole == RoomRole.ADMIN
     }
 
-    fun shareSong(song: Song) = playlist.shareSong(song)
+    fun shareSong(song: Song, onPublished: () -> Unit = {}) = playlist.shareSong(song, onPublished)
 
     fun shareSongs(
         songs: List<Song>,
