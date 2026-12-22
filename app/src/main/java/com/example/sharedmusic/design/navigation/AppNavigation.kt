@@ -57,6 +57,7 @@ import java.io.File
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -265,27 +266,14 @@ fun AppNavigation() {
         }
     }
 
-    var suggestedUpload by remember(activeRoomCode) { mutableStateOf<Song?>(null) }
+    // Navigation only browses the visible carousel. Only automatic advance follows the room queue.
+    val roomSteps = remember(activeRoomCode) { MutableSharedFlow<Int>(extraBufferCapacity = 16) }
 
-    fun advanceRoom(anchor: Song?, backwards: Boolean, automatic: Boolean = false) {
-        val tracks = connectionManager.roomTracks
-        val target = tracks.skipTarget(anchor, backwards, isShuffleEnabled)
-        val local = target?.localCopy(musicViewModel.songs.value)
-        // A private track shown in the room carousel must not be published by autoplay.
-        if (!automatic && (target == null || (local != null && local.id == anchor?.id))) {
-            val candidates = if (connectionManager.canShareMusic()) {
-                userLibrarySongs.filter { song ->
-                    song.id != anchor?.id && tracks.none { it.localCopy(listOf(song)) != null }
-                }
-            } else emptyList()
-            if (candidates.isNotEmpty()) {
-                suggestedUpload = if (backwards) candidates.last() else candidates.first()
-            } else {
-                extendedRoom.toastNotice = Strings.text(R.string.no_other_room_tracks)
-            }
-            return
-        }
-        if (target == null) return
+    fun advanceRoom(anchor: Song?) {
+        val target = connectionManager.roomTracks.skipTarget(
+            anchor, backwards = false, shuffle = isShuffleEnabled
+        ) ?: return
+        val local = target.localCopy(musicViewModel.songs.value)
         if (local != null) musicViewModel.playSong(local) else downloadRoomTrack(target, true)
     }
 
@@ -302,7 +290,7 @@ fun AppNavigation() {
         musicViewModel = musicViewModel,
         connectionManager = connectionManager,
         userLibrarySongs = userLibrarySongs,
-        onRoomTrackEnded = { advanceRoom(it, backwards = false, automatic = true) },
+        onRoomTrackEnded = { advanceRoom(it) },
         isRepeatEnabled = isRepeatEnabled,
         isShuffleEnabled = isShuffleEnabled,
         wifiOnlyTransfers = appSettings.wifiOnlyTransfers,
@@ -443,7 +431,7 @@ fun AppNavigation() {
     }
 
     // Безопасная отправка трека в Комнату с учётом настроек «Только по Wi-Fi» и «Только безопасные MP3»
-    val shareSongWithGuards: (Song, () -> Unit) -> Unit = shareGuard@{ song, onPublished ->
+    val shareSongWithGuards: (Song) -> Unit = shareGuard@{ song ->
         if (appSettings.wifiOnlyTransfers && !AppSettingsStore.isWifiConnected(appContext)) {
             extendedRoom.toastNotice = Strings.text(R.string.ui_wi_fi_only_transfers_enabled_connect_to)
             return@shareGuard
@@ -461,7 +449,7 @@ fun AppNavigation() {
                 return@shareGuard
             }
         }
-        connectionManager.shareSong(song, onPublished)
+        connectionManager.shareSong(song)
     }
 
     // Системный выбор песен через "+" с проверкой на безопасный MP3 (если включено) и защитой от дубликатов
@@ -640,26 +628,6 @@ fun AppNavigation() {
     }
 
     SharyTheme(themeMode = appSettings.themeMode) {
-        suggestedUpload?.let { song ->
-            androidx.compose.material3.AlertDialog(
-                containerColor = com.example.sharedmusic.design.theme.SharyThemeTokens.surfaces.dialogFill,
-                onDismissRequest = { suggestedUpload = null },
-                text = { androidx.compose.material3.Text(Strings.text(R.string.share_and_play_prompt, song.title)) },
-                confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = {
-                        suggestedUpload = null
-                        if (connectionManager.canShareMusic()) {
-                            shareSongWithGuards(song) { musicViewModel.playSong(song) }
-                        }
-                    }) { androidx.compose.material3.Text(Strings.text(R.string.share_and_play)) }
-                },
-                dismissButton = {
-                    androidx.compose.material3.TextButton(onClick = { suggestedUpload = null }) {
-                        androidx.compose.material3.Text(Strings.text(R.string.ui_cancel))
-                    }
-                }
-            )
-        }
         SharyShellScreen(
             selectedTab = selectedTab,
             onTabSelect = { tab ->
@@ -856,10 +824,7 @@ fun AppNavigation() {
             },
             onPreviousClick = {
                 if (selectedTab == SharyTab.ROOM && activeRoomCode != null) {
-                    if (!connectionManager.canControlPlayback()) {
-                        disableSyncByUserAction()
-                    }
-                    advanceRoom(musicViewModel.currentSong.value, backwards = true)
+                    roomSteps.tryEmit(-1)
                 } else if (userLibrarySongs.isNotEmpty()) {
                     val anchorId = if (selectedTab == SharyTab.LIBRARY && isLibraryPlayerOpen) {
                         playerSelectedSongId ?: currentSong?.id
@@ -880,10 +845,7 @@ fun AppNavigation() {
             },
             onNextClick = {
                 if (selectedTab == SharyTab.ROOM && activeRoomCode != null) {
-                    if (!connectionManager.canControlPlayback()) {
-                        disableSyncByUserAction()
-                    }
-                    advanceRoom(musicViewModel.currentSong.value, backwards = false)
+                    roomSteps.tryEmit(1)
                 } else if (userLibrarySongs.isNotEmpty()) {
                     val anchorId = if (selectedTab == SharyTab.LIBRARY && isLibraryPlayerOpen) {
                         playerSelectedSongId ?: currentSong?.id
@@ -1003,7 +965,7 @@ fun AppNavigation() {
                     onDownloadRoomTrack = downloadRoomTrack,
                     onShareSongToRoom = { song ->
                         triggerVibe()
-                        shareSongWithGuards(song) {}
+                        shareSongWithGuards(song)
                     },
                     onAddNewSongsToRoomClick = {
                         triggerVibe()
@@ -1063,8 +1025,7 @@ fun AppNavigation() {
                     onSearchExpandedChange = { expanded -> isRoomSearchOpen = expanded },
                     forceSearchClosed = selectedTab != SharyTab.ROOM,
                     autoDownloadRoomTracks = appSettings.autoDownloadRoomTracks,
-                    isShuffleEnabled = isShuffleEnabled,
-                    onShuffleClick = toggleShuffle,
+                    roomSteps = roomSteps,
                     searchCloseRequests = roomSearchCloseRequests
                 )
             },

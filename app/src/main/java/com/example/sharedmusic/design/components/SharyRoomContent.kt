@@ -54,10 +54,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -83,6 +81,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -134,8 +133,10 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emptyFlow
 
 // Элемент вертикального слайдера мини-пластинок справа в Комнате
 private data class RoomBrowsePlate(
@@ -368,8 +369,7 @@ fun SharyRoomMiddleContent(
     onSearchExpandedChange: (Boolean) -> Unit = {},
     forceSearchClosed: Boolean = false,
     autoDownloadRoomTracks: Boolean = true,
-    isShuffleEnabled: Boolean = false,
-    onShuffleClick: () -> Unit = {},
+    roomSteps: Flow<Int> = emptyFlow(),
     searchCloseRequests: Int = 0,
     modifier: Modifier = Modifier
 ) {
@@ -413,8 +413,7 @@ fun SharyRoomMiddleContent(
                     onSearchExpandedChange = onSearchExpandedChange,
                     forceSearchClosed = forceSearchClosed,
                     autoDownloadRoomTracks = autoDownloadRoomTracks,
-                    isShuffleEnabled = isShuffleEnabled,
-                    onShuffleClick = onShuffleClick,
+                    roomSteps = roomSteps,
                     searchCloseRequests = searchCloseRequests
                 )
             }
@@ -865,12 +864,10 @@ private fun SharyActiveRoomPlayerView(
     onSearchExpandedChange: (Boolean) -> Unit,
     forceSearchClosed: Boolean = false,
     autoDownloadRoomTracks: Boolean = true,
-    isShuffleEnabled: Boolean = false,
-    onShuffleClick: () -> Unit = {},
+    roomSteps: Flow<Int> = emptyFlow(),
     searchCloseRequests: Int = 0
 ) {
     val surfaces = SharyThemeTokens.surfaces
-    val coroutineScope = rememberCoroutineScope()
     // Поиск по музыке внутри комнаты: среднее окно переворачивается (пластинка «ложится» вниз),
     // сверху строка поиска, а названия песен уходят в горизонтальный слайдер.
     // Настройка автозагрузки: когда включена, полученные из комнаты песни автоматически
@@ -1013,13 +1010,13 @@ private fun SharyActiveRoomPlayerView(
             0
         } else {
             val byBrowse = plateItems.indexOfFirst {
-                it.id == browsedPlateId || it.localSong?.id == browsedPlateId
+                browsedPlateId != null && (it.id == browsedPlateId || it.localSong?.id == browsedPlateId)
             }
             if (byBrowse >= 0) {
                 byBrowse
             } else {
                 val byCurrent = plateItems.indexOfFirst {
-                    it.id == currentSongId || it.localSong?.id == currentSongId
+                    currentSongId != null && (it.id == currentSongId || it.localSong?.id == currentSongId)
                 }
                 byCurrent.coerceAtLeast(0)
             }
@@ -1086,29 +1083,6 @@ private fun SharyActiveRoomPlayerView(
         initialPage = selectedPlateIndex,
         pageCount = { max(plateItems.size, 1) }
     )
-    var programmaticScrollCount by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(selectedPlateIndex, plateItems.size, isRoomSearchOpen) {
-        if (isRoomSearchOpen) return@LaunchedEffect
-        if (plateItems.isNotEmpty() && selectedPlateIndex in plateItems.indices && selectedPlateIndex != pagerState.currentPage) {
-            programmaticScrollCount += 1
-            try {
-                pagerState.animateScrollToPage(selectedPlateIndex)
-            } finally {
-                programmaticScrollCount = (programmaticScrollCount - 1).coerceAtLeast(0)
-            }
-        }
-    }
-
-    LaunchedEffect(pagerState, plateItems, isRoomSearchOpen) {
-        if (isRoomSearchOpen) return@LaunchedEffect
-        snapshotFlow { pagerState.settledPage }.collect { page ->
-            if (programmaticScrollCount == 0 && page in plateItems.indices) {
-                browsedPlateId = plateItems.getOrNull(page)?.id ?: return@collect
-            }
-        }
-    }
-
     val rightSliderColumnWidth = 116.dp
 
     // Отфильтрованный по строке поиска список плашек для горизонтального слайдера в режиме поиска
@@ -1139,12 +1113,34 @@ private fun SharyActiveRoomPlayerView(
         pageCount = { max(searchFilteredItems.size, 1) }
     )
 
-    LaunchedEffect(isRoomSearchOpen, searchFilteredItems, displayedPlate?.id) {
-        if (isRoomSearchOpen && searchFilteredItems.isNotEmpty()) {
-            val index = searchFilteredItems.indexOfFirst { it.id == displayedPlate?.id }
-            if (roomSearchPagerState.currentPage != index.coerceAtLeast(0)) {
-                roomSearchPagerState.animateScrollToPage(index.coerceAtLeast(0))
-            }
+    val visibleItems = if (isRoomSearchOpen) searchFilteredItems else plateItems
+    val activePager = if (isRoomSearchOpen) roomSearchPagerState else pagerState
+
+    // Both layouts use the same selection, including after sorting or filtering.
+    LaunchedEffect(activePager, visibleItems, displayedPlate?.id) {
+        if (visibleItems.isEmpty()) return@LaunchedEffect
+        val index = visibleItems.indexOfFirst { it.id == displayedPlate?.id }
+        if (index < 0) {
+            browsedPlateId = visibleItems.first().id
+        } else if (activePager.currentPage != index || activePager.currentPageOffsetFraction != 0f) {
+            activePager.animateScrollToPage(index)
+        }
+    }
+
+    LaunchedEffect(activePager, visibleItems) {
+        // The initial page can still belong to the previous order or layout.
+        snapshotFlow { activePager.settledPage }.drop(1).collect { page ->
+            visibleItems.getOrNull(page)?.let { browsedPlateId = it.id }
+        }
+    }
+
+    LaunchedEffect(roomSteps, activePager, visibleItems) {
+        roomSteps.collect { step ->
+            if (visibleItems.size < 2) return@collect
+            // Use the requested selection during a running animation so quick taps accumulate.
+            val selected = visibleItems.indexOfFirst { it.id == browsedPlateId }
+            val from = if (selected >= 0) selected else activePager.currentPage
+            browsedPlateId = visibleItems[(from + step + visibleItems.size) % visibleItems.size].id
         }
     }
 
@@ -1183,6 +1179,7 @@ private fun SharyActiveRoomPlayerView(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(25.dp)
+                            .testTag("roomTrackTitle")
                     )
 
                     Spacer(modifier = Modifier.height(4.dp))
@@ -1265,7 +1262,7 @@ private fun SharyActiveRoomPlayerView(
                             pageSize = PageSize.Fixed(pageSlotSize),
                             pageSpacing = 12.dp,
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize().testTag("roomSearchPager")
                         ) { page ->
                             val item = searchFilteredItems.getOrNull(page) ?: return@HorizontalPager
                             Box(
@@ -1353,14 +1350,6 @@ private fun SharyActiveRoomPlayerView(
                                 )
                             }
                         }
-                    }
-                    RoomTransportButton(
-                        label = Strings.text(R.string.action_shuffle),
-                        isToggled = isShuffleEnabled,
-                        isPrimary = false,
-                        onClick = onShuffleClick
-                    ) { tint ->
-                        SharyShuffleIcon(tint = tint)
                     }
                     if (canShare) {
                         Spacer(Modifier.width(8.dp))
@@ -1495,17 +1484,6 @@ private fun SharyActiveRoomPlayerView(
                                 showStatusOverlay = true,
                                 onClick = {
                                     browsedPlateId = item.id
-                                    if (pagerState.currentPage != page) {
-                                        coroutineScope.launch {
-                                            programmaticScrollCount += 1
-                                            try {
-                                                pagerState.animateScrollToPage(page)
-                                            } finally {
-                                                programmaticScrollCount = (programmaticScrollCount - 1).coerceAtLeast(0)
-                                            }
-                                        }
-                                    }
-
                                     if (connectionManager.isBusy) {
                                         extendedRoom.toastNotice = Strings.text(R.string.ui_wait_for_the_current_transfer_to_finish)
                                         return@MiniSongPlateCard
