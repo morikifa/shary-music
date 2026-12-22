@@ -8,5 +8,6 @@ data class RoomTrack(
     val addedBy: String,
     val fileName: String = "",
     val transferId: String = "",
-    val objectPath: String = ""
+    val objectPath: String = "",
+    val addedAt: Long = 0L
 )

@@ -2,10 +2,8 @@ package com.example.sharedmusic.design.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -21,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -45,6 +41,7 @@ import com.example.sharedmusic.design.theme.SharyComic
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyFontFamily
 import com.example.sharedmusic.design.theme.SharyThemeTokens
+import com.example.sharedmusic.localization.Strings
 
 // Область 2 (из 4): Верхняя комикс-панель: плотная бумага, жирный контур и жёсткая тень.
 // В обычном режиме: логотип SHARY слева и поиск справа.
@@ -89,7 +86,7 @@ fun SharyTopArea(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TopBarActionButton(
-                    label = stringResource(R.string.action_leave_room),
+                    label = Strings.text(R.string.action_leave_room),
                     isSelected = false,
                     onClick = onExitRoomClick
                 ) {
@@ -116,10 +113,10 @@ fun SharyTopArea(
                         fontWeight = FontWeight.ExtraBold,
                         fontFamily = SharyFontFamily,
                         maxLines = 1,
-                        modifier = Modifier
+                        modifier = Modifier.songMarquee()
                             .clip(RoundedCornerShape(SharyComic.RadiusSmall))
-                            .background(surfaces.songRowFill)
-                            .border(SharyComic.ContourThin, surfaces.songRowBorder, RoundedCornerShape(SharyComic.RadiusSmall))
+                            .background(surfaces.songRowFill.copy(alpha = 0.88f))
+                            .inkBorder(SharyComic.ContourThin, surfaces.songRowBorder, RoundedCornerShape(SharyComic.RadiusSmall))
                             .clickable(onClick = onCopyRoomCodeClick)
                             .padding(horizontal = 8.dp, vertical = 5.dp)
                     )
@@ -127,7 +124,7 @@ fun SharyTopArea(
                     Spacer(modifier = Modifier.width(6.dp))
 
                     TopBarCompactIconButton(
-                        label = stringResource(R.string.action_share_room_code),
+                        label = Strings.text(R.string.action_share_room_code),
                         onClick = onShareRoomCodeClick
                     ) {
                         SharyShareNodesIcon(
@@ -144,7 +141,7 @@ fun SharyTopArea(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TopBarActionButton(
-                    label = stringResource(R.string.action_app_logo),
+                    label = Strings.text(R.string.action_app_logo),
                     isSelected = false,
                     onClick = onLogoClick
                 ) {
@@ -162,7 +159,7 @@ fun SharyTopArea(
                 )
 
                 TopBarActionButton(
-                    label = if (showInfoButton) "О приложении" else stringResource(R.string.action_search),
+                    label = if (showInfoButton) Strings.text(R.string.ui_about) else Strings.text(R.string.action_search),
                     isSelected = if (showInfoButton) false else isSearchActive,
                     onClick = if (showInfoButton) onInfoClick else onSearchClick
                 ) {
@@ -211,7 +208,7 @@ private fun TopBarCompactIconButton(
             }
             .clip(RoundedCornerShape(SharyComic.RadiusSmall))
             .background(circleColorState.value)
-            .border(SharyComic.ContourThin, surfaces.songRowBorder, RoundedCornerShape(SharyComic.RadiusSmall))
+            .inkBorder(SharyComic.ContourThin, surfaces.songRowBorder, RoundedCornerShape(SharyComic.RadiusSmall))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -273,7 +270,7 @@ private fun TopBarActionButton(
             }
             .clip(RoundedCornerShape(SharyComic.RadiusSmall))
             .background(circleColorState.value)
-            .border(borderWidth, contourColor, RoundedCornerShape(SharyComic.RadiusSmall))
+            .inkBorder(borderWidth, contourColor, RoundedCornerShape(SharyComic.RadiusSmall))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

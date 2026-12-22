@@ -1,13 +1,13 @@
-package com.example.sharedmusic.design.navigation
+package com.example.sharedmusic.logic.library
 
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.example.sharedmusic.logic.model.Song
-import org.json.JSONArray
 import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
+import org.json.JSONArray
 
 private const val PREFS_NAME = "shary_ui_favorites"
 private const val KEY_FAVORITE_IDS = "favorite_song_ids"

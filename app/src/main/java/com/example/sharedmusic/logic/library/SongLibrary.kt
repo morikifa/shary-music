@@ -3,12 +3,14 @@ package com.example.sharedmusic.logic.library
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.example.sharedmusic.R
+import com.example.sharedmusic.localization.Strings
 import com.example.sharedmusic.logic.model.Song
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Локальная библиотека песен.
@@ -38,7 +40,7 @@ class SongLibrary(context: Context) {
                 val obj = root.optJSONObject(i) ?: continue
                 val id = obj.optString("id")
                 if (id.isBlank()) continue
-                val title = obj.optString("title", "Без названия")
+                val title = obj.optString("title", Strings.text(R.string.ui_untitled))
                 val path = obj.optString("path")
                 val isRemote = obj.optBoolean("isRemote", false)
                 val durationMs = obj.optLong("durationMs", 0L)
@@ -134,7 +136,7 @@ class SongLibrary(context: Context) {
         isRemote: Boolean = false
     ): Song {
         if (!source.exists() || !source.isFile || source.length() == 0L) {
-            throw IOException("Файл не найден или пуст")
+            throw IOException(Strings.text(R.string.ui_file_missing_or_empty))
         }
 
         val id = songId ?: UUID.randomUUID().toString()
@@ -172,7 +174,7 @@ class SongLibrary(context: Context) {
 
     private fun copyUriToFile(uri: Uri, dest: File) {
         val input = appContext.contentResolver.openInputStream(uri)
-            ?: throw IOException("Не удалось открыть файл")
+            ?: throw IOException(Strings.text(R.string.ui_could_not_open_file))
 
         input.use { source ->
             dest.outputStream().use { output ->
@@ -182,7 +184,7 @@ class SongLibrary(context: Context) {
 
         if (!dest.exists() || dest.length() == 0L) {
             dest.delete()
-            throw IOException("Не удалось скопировать файл")
+            throw IOException(Strings.text(R.string.ui_could_not_copy_file))
         }
     }
 

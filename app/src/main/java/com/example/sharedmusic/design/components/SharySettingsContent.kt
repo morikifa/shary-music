@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -45,16 +44,17 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.sharedmusic.design.navigation.AppSettingsState
-import com.example.sharedmusic.design.navigation.EQ_BAND_LABELS
-import com.example.sharedmusic.design.navigation.EqPreset
-import com.example.sharedmusic.design.navigation.VibeMotionLevel
+import com.example.sharedmusic.R
 import com.example.sharedmusic.design.theme.SharyComic
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyThemeTokens
+import com.example.sharedmusic.localization.Strings
+import com.example.sharedmusic.logic.settings.AppSettingsState
+import com.example.sharedmusic.logic.settings.EQ_BAND_LABELS
+import com.example.sharedmusic.logic.settings.EqPreset
+import com.example.sharedmusic.logic.settings.VibeMotionLevel
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -80,26 +80,37 @@ fun SharySettingsContent(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 4.dp, vertical = 4.dp),
+            .padding(horizontal = 9.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "Настройки",
+            text = Strings.text(R.string.ui_settings),
             color = surfaces.textPrimary,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
         )
 
+        SettingsSectionCard(title = Strings.text(R.string.interface_language)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CompactOptionChip(Strings.text(R.string.russian), settings.language == "ru", Modifier.weight(1f)) {
+                    onUpdateSettings(settings.copy(language = "ru"))
+                }
+                CompactOptionChip(Strings.text(R.string.english), settings.language == "en", Modifier.weight(1f)) {
+                    onUpdateSettings(settings.copy(language = "en"))
+                }
+            }
+        }
+
         // 1. СЕТЬ, КОМНАТА И БЕЗОПАСНОСТЬ ФАЙЛОВ
-        SettingsSectionCard(title = "Передача и безопасность файлов") {
+        SettingsSectionCard(title = Strings.text(R.string.ui_file_transfer_and_security)) {
             SettingsToggleRow(
                 icon = { SharyWifiIcon(tint = surfaces.textPrimary, modifier = Modifier.size(20.dp)) },
-                title = "Загрузка только по Wi-Fi",
+                title = Strings.text(R.string.ui_wi_fi_transfers_only),
                 subtitle = if (isWifiCurrentlyConnected) {
-                    "Сейчас Wi-Fi подключён • блокирует расход мобильных данных в комнате"
+                    Strings.text(R.string.ui_connected_to_wi_fi_prevents_mobile_data)
                 } else {
-                    "Сейчас мобильная сеть • скачивание и отправка в комнате ждут Wi-Fi"
+                    Strings.text(R.string.ui_waiting_for_wi_fi_to_send_or)
                 },
                 checked = settings.wifiOnlyTransfers,
                 onCheckedChange = { enabled ->
@@ -111,9 +122,9 @@ fun SharySettingsContent(
 
             SettingsToggleRow(
                 icon = { SharySafeMp3ShieldIcon(tint = surfaces.textPrimary, modifier = Modifier.size(20.dp)) },
-                title = "Только безопасные файлы",
-                subtitle = "Проверяется заголовок файла: тег ID3v2 или кадр MPEG в первых 4 КБ. " +
-                    "Опасные сигнатуры (MZ, PK, ELF) и посторонние форматы блокируются до передачи.",
+                title = Strings.text(R.string.ui_safe_files_only),
+                subtitle = Strings.text(R.string.ui_checks_for_an_id3v2_tag_or_mpeg) +
+                    Strings.text(R.string.ui_blocks_unsafe_signatures_mz_pk_elf_and),
                 checked = settings.onlySafeMp3Files,
                 onCheckedChange = { enabled ->
                     onUpdateSettings(settings.copy(onlySafeMp3Files = enabled))
@@ -122,7 +133,7 @@ fun SharySettingsContent(
         }
 
         // 2. РАБОТАЮЩИЙ ЭКВАЛАЙЗЕР И АУДИОЭФФЕКТЫ
-        SettingsSectionCard(title = "Эквалайзер и усиление звука") {
+        SettingsSectionCard(title = Strings.text(R.string.ui_equalizer_and_sound_booster)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -137,18 +148,18 @@ fun SharySettingsContent(
                         tint = surfaces.textPrimary,
                         modifier = Modifier.size(20.dp)
                     )
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            text = "Системный эквалайзер",
+                            text = Strings.text(R.string.ui_system_equalizer),
                             color = surfaces.textPrimary,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = if (settings.equalizerEnabled) {
-                                "Активен • пресет «${settings.eqPreset.labelRu}»"
+                                Strings.text(R.string.ui_active_preset, Strings.text(settings.eqPreset.labelRes))
                             } else {
-                                "Выключен (чистый звук без обработки)"
+                                Strings.text(R.string.ui_off_original_sound)
                             },
                             color = surfaces.textSecondary,
                             fontSize = 11.sp
@@ -184,7 +195,7 @@ fun SharySettingsContent(
                 visiblePresets.forEach { preset ->
                     val selected = settings.eqPreset == preset
                     CompactOptionChip(
-                        label = preset.labelRu,
+                        label = Strings.text(preset.labelRes),
                         selected = selected,
                         onClick = {
                             onUpdateSettings(
@@ -203,8 +214,9 @@ fun SharySettingsContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    .horizontalScroll(rememberScrollState())
+                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 for (bandIndex in 0 until 5) {
@@ -212,7 +224,7 @@ fun SharySettingsContent(
                     val freqLabel = EQ_BAND_LABELS[bandIndex]
 
                     EqualizerVerticalBandSlider(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.width(60.dp),
                         frequencyLabel = freqLabel,
                         gainDb = gainDb,
                         enabled = settings.equalizerEnabled,
@@ -236,7 +248,7 @@ fun SharySettingsContent(
 
             // Ползунок усиления низких частот (Bass Boost)
             SettingsHorizontalSliderRow(
-                label = "Усиление баса",
+                label = Strings.text(R.string.ui_bass_boost),
                 valueText = "${settings.bassBoostPercent}%",
                 fraction = settings.bassBoostPercent / 100f,
                 onFractionChange = { frac ->
@@ -252,7 +264,7 @@ fun SharySettingsContent(
 
             // Ползунок собственной громкости плеера
             SettingsHorizontalSliderRow(
-                label = "Громкость плеера",
+                label = Strings.text(R.string.ui_player_volume),
                 valueText = "${settings.playerVolumePercent}%",
                 fraction = settings.playerVolumePercent / 100f,
                 onFractionChange = { frac ->
@@ -263,10 +275,10 @@ fun SharySettingsContent(
         }
 
         // 3. СКОРОСТЬ ВОСПРОИЗВЕДЕНИЯ И ТАЙМЕР СНА
-        SettingsSectionCard(title = "Воспроизведение и таймер сна") {
+        SettingsSectionCard(title = Strings.text(R.string.ui_playback_and_sleep_timer)) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Скорость воспроизведения",
+                    text = Strings.text(R.string.ui_playback_speed),
                     color = surfaces.textPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium
@@ -308,7 +320,7 @@ fun SharySettingsContent(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "Таймер сна",
+                            text = Strings.text(R.string.ui_sleep_timer),
                             color = surfaces.textPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
@@ -316,14 +328,16 @@ fun SharySettingsContent(
                     }
 
                     Text(
+                        modifier = Modifier.weight(1f).songMarquee(),
+                        maxLines = 1,
                         text = when {
                             sleepTimerRemainingSec > 0 -> {
                                 val m = sleepTimerRemainingSec / 60
                                 val s = sleepTimerRemainingSec % 60
-                                String.format(Locale.US, "Выключение через %d:%02d", m, s)
+                                String.format(Locale.US, Strings.text(R.string.ui_stops_in_d_02d), m, s)
                             }
-                            settings.sleepTimerMinutes > 0 -> "Нет, ${settings.sleepTimerMinutes} мин"
-                            else -> "Нет"
+                            settings.sleepTimerMinutes > 0 -> Strings.text(R.string.ui_off_min, settings.sleepTimerMinutes)
+                            else -> Strings.text(R.string.ui_off)
                         },
                         color = if (sleepTimerRemainingSec > 0) surfaces.textPrimary else surfaces.textSecondary,
                         fontSize = 11.sp,
@@ -365,13 +379,13 @@ fun SharySettingsContent(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Нет",
+                        text = Strings.text(R.string.ui_off),
                         color = if (settings.sleepTimerMinutes == 0) surfaces.textPrimary else surfaces.textSecondary,
                         fontSize = 11.sp,
                         fontWeight = if (settings.sleepTimerMinutes == 0) FontWeight.Bold else FontWeight.Normal
                     )
                     Text(
-                        text = "120 мин",
+                        text = Strings.text(R.string.ui_120_min),
                         color = if (settings.sleepTimerMinutes >= 120) surfaces.textPrimary else surfaces.textSecondary,
                         fontSize = 11.sp,
                         fontWeight = if (settings.sleepTimerMinutes >= 120) FontWeight.Bold else FontWeight.Normal
@@ -381,10 +395,10 @@ fun SharySettingsContent(
         }
 
         // 4. АНИМАЦИЯ ФОНА И ПАМЯТЬ УСТРОЙСТВА
-        SettingsSectionCard(title = "Анимация волн и хранилище") {
+        SettingsSectionCard(title = Strings.text(R.string.ui_background_and_storage)) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Движение векторных волн на фоне",
+                    text = Strings.text(R.string.ui_spot_movement),
                     color = surfaces.textPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium
@@ -395,7 +409,7 @@ fun SharySettingsContent(
                 ) {
                     VibeMotionLevel.entries.forEach { level ->
                         CompactOptionChip(
-                            label = level.labelRu,
+                            label = Strings.text(level.labelRes),
                             selected = settings.vibeMotionLevel == level,
                             modifier = Modifier.weight(1f),
                             onClick = {
@@ -416,13 +430,13 @@ fun SharySettingsContent(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Временный кэш передачи",
+                        text = Strings.text(R.string.ui_temporary_transfer_cache),
                         color = surfaces.textPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = String.format(Locale.US, "Занято: %.2f МБ (личная библиотека не затрагивается)", cacheMb),
+                        text = String.format(Locale.US, Strings.text(R.string.ui_used_2f_mb_your_library_is_unaffected), cacheMb),
                         color = surfaces.textSecondary,
                         fontSize = 11.sp
                     )
@@ -431,7 +445,7 @@ fun SharySettingsContent(
                 Spacer(modifier = Modifier.width(8.dp))
 
                 MonochromeActionPill(
-                    text = "Очистить",
+                    text = Strings.text(R.string.ui_clear),
                     filled = false,
                     onClick = onClearTempCacheClick
                 )
@@ -454,8 +468,8 @@ private fun SettingsSectionCard(
         modifier = Modifier
             .fillMaxWidth()
             .comicShadow(shape).clip(shape)
-            .background(surfaces.songRowFill)
-            .border(SharyDimens.GlassBorderWidth, surfaces.songRowBorder, shape)
+            .background(surfaces.songRowFill.copy(alpha = 0.88f))
+            .inkBorder(SharyDimens.GlassBorderWidth, surfaces.songRowBorder, shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -505,7 +519,7 @@ private fun SettingsToggleRow(
         ) {
             icon()
             Column(modifier = Modifier.weight(1f)) {
-                RightToLeftFadingSongTitle(
+                MarqueeLabel(
                     title = title,
                     textColor = surfaces.textPrimary,
                     fontSize = 14.sp,
@@ -549,7 +563,7 @@ private fun MonochromeSwitch(
             .height(24.dp)
             .comicShadow(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
             .background(trackColor)
-            .border(
+            .inkBorder(
                 width = SharyComic.ContourThin,
                 color = if (checked) surfaces.textPrimary.copy(alpha = 0.28f) else surfaces.fieldBorder,
                 shape = RoundedCornerShape(18.dp)
@@ -578,10 +592,10 @@ private fun CompactOptionChip(
     val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = modifier
-            .height(32.dp)
+            .height(42.dp)
             .comicShadow(shape).clip(shape)
             .background(if (selected) surfaces.playerAccent else surfaces.fieldFill)
-            .border(
+            .inkBorder(
                 width = SharyComic.ContourThin,
                 color = if (selected) surfaces.textPrimary.copy(alpha = 0.28f) else surfaces.fieldBorder,
                 shape = shape
@@ -590,12 +604,12 @@ private fun CompactOptionChip(
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        RightToLeftFadingSongTitle(
+        MarqueeLabel(
             title = label,
             textColor = if (selected) surfaces.onAccent else surfaces.textPrimary,
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            modifier = Modifier.fillMaxWidth().height(17.dp)
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }
@@ -623,8 +637,8 @@ private fun EqualizerVerticalBandSlider(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier.widthIn(max = 52.dp)
     ) {
-        Text(
-            text = "$dbText дБ",
+        Text(modifier = Modifier.songMarquee(),
+            text = Strings.text(R.string.ui_db, dbText),
             color = if (enabled) surfaces.textPrimary else surfaces.textSecondary,
             fontSize = 9.sp,
             maxLines = 1,
@@ -698,7 +712,7 @@ private fun EqualizerVerticalBandSlider(
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        Text(
+        Text(modifier = Modifier.songMarquee(),
             text = frequencyLabel,
             color = surfaces.textSecondary,
             fontSize = 9.sp,
@@ -727,6 +741,8 @@ private fun SettingsHorizontalSliderRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
+                modifier = Modifier.weight(1f).songMarquee(),
+                maxLines = 1,
                 text = label,
                 color = surfaces.textPrimary,
                 fontSize = 13.sp,

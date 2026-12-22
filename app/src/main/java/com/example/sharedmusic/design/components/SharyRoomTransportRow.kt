@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -31,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import com.example.sharedmusic.R
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyThemeTokens
+import com.example.sharedmusic.localization.Strings
 
 // Полоса из 4 значков перелистывания и механики музыки для вкладки «Комната»
 @Composable
@@ -59,7 +59,7 @@ fun SharyRoomTransportRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             RoomTransportButton(
-                label = stringResource(R.string.action_shuffle),
+                label = Strings.text(R.string.action_shuffle),
                 isToggled = isShuffleEnabled,
                 isPrimary = false,
                 onClick = onShuffleClick
@@ -68,7 +68,7 @@ fun SharyRoomTransportRow(
             }
 
             RoomTransportButton(
-                label = stringResource(R.string.action_previous),
+                label = Strings.text(R.string.action_previous),
                 isToggled = false,
                 isPrimary = true,
                 onClick = onPreviousClick
@@ -88,7 +88,7 @@ fun SharyRoomTransportRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             RoomTransportButton(
-                label = stringResource(R.string.action_next),
+                label = Strings.text(R.string.action_next),
                 isToggled = false,
                 isPrimary = true,
                 onClick = onNextClick
@@ -97,7 +97,7 @@ fun SharyRoomTransportRow(
             }
 
             RoomTransportButton(
-                label = stringResource(R.string.action_repeat),
+                label = Strings.text(R.string.action_repeat),
                 isToggled = isRepeatEnabled,
                 isPrimary = false,
                 onClick = onRepeatClick

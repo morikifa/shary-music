@@ -8,6 +8,8 @@ enum class RoomRole {
 
     fun canModerate(): Boolean = this == ADMIN || this == MODERATOR
 
+    fun canUpload(allowMembers: Boolean): Boolean = canModerate() || allowMembers
+
     companion object {
         fun fromString(value: String?): RoomRole = when (value?.uppercase()) {
             "ADMIN" -> ADMIN

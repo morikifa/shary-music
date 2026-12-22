@@ -1,5 +1,7 @@
 package com.example.sharedmusic.logic.room.roles
 
+import com.example.sharedmusic.R
+import com.example.sharedmusic.localization.Strings
 import com.example.sharedmusic.logic.model.RoomDevice
 import com.example.sharedmusic.logic.model.RoomRole
 import com.example.sharedmusic.logic.room.RoomController
@@ -19,18 +21,18 @@ class RolesManager(
         val uid = room.auth.currentUser?.uid ?: return
 
         if (!room.canManageRoles()) {
-            room.statusMessage = "Только админ может назначать младших админов."
+            room.statusMessage = Strings.text(R.string.ui_only_the_host_can_assign_moderators_283)
             return
         }
         if (targetUid == uid) return
 
         val device = room.connectedDevices.find { it.id == targetUid }
         if (device == null) {
-            room.statusMessage = "Участник не найден."
+            room.statusMessage = Strings.text(R.string.ui_member_not_found)
             return
         }
         if (device.role == RoomRole.ADMIN) {
-            room.statusMessage = "Нельзя изменить роль админа."
+            room.statusMessage = Strings.text(R.string.ui_cannot_change_the_role_of_the_host)
             return
         }
 
@@ -41,10 +43,10 @@ class RolesManager(
             .child("role")
             .setValue(RoomRole.MODERATOR.name)
             .addOnSuccessListener {
-                room.statusMessage = "${device.name} теперь младший админ."
+                room.statusMessage = Strings.text(R.string.ui_is_now_a_moderator_286, device.name)
             }
             .addOnFailureListener { error ->
-                room.statusMessage = "Не удалось назначить: ${error.message}"
+                room.statusMessage = Strings.text(R.string.ui_could_not_assign_moderator, error.message)
             }
     }
 
@@ -52,13 +54,13 @@ class RolesManager(
         val code = room.currentRoomCode ?: return
 
         if (!room.canManageRoles()) {
-            room.statusMessage = "Только админ может менять роли."
+            room.statusMessage = Strings.text(R.string.ui_only_the_host_can_change_roles)
             return
         }
 
         val device = room.connectedDevices.find { it.id == targetUid }
         if (device == null || device.role != RoomRole.MODERATOR) {
-            room.statusMessage = "Это не младший админ."
+            room.statusMessage = Strings.text(R.string.ui_this_member_is_not_a_moderator)
             return
         }
 
@@ -69,10 +71,10 @@ class RolesManager(
             .child("role")
             .setValue(RoomRole.MEMBER.name)
             .addOnSuccessListener {
-                room.statusMessage = "${device.name}: роль участника."
+                room.statusMessage = Strings.text(R.string.ui_is_now_a_member, device.name)
             }
             .addOnFailureListener { error ->
-                room.statusMessage = "Не удалось снять роль: ${error.message}"
+                room.statusMessage = Strings.text(R.string.ui_could_not_remove_role, error.message)
             }
     }
 

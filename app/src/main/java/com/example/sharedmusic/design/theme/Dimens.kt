@@ -82,11 +82,11 @@ object SharyDimens {
 
     // Стандартный нижний отступ средней области
     val MiddleBottomInsetDefault: Dp =
-        ScreenOuterMargin + BottomAreaBarHeight + 10.dp
+        ScreenOuterMargin + BottomAreaBarHeight + AddButtonSize / 2 + 12.dp
 
     // Во вкладке «Комната» ДО создания комнаты (впадина и круг снизу убраны)
     val MiddleBottomInsetRoomLobby: Dp =
-        ScreenOuterMargin + BottomAreaBarHeight + 10.dp
+        ScreenOuterMargin + BottomAreaBarHeight + AddButtonSize / 2 + 12.dp
 
     // Во вкладке «Комната» ПОСЛЕ входа/создания у главного админа (полоса из 4 значков музыки и круг Play)
     val MiddleBottomInsetRoom: Dp =
@@ -94,7 +94,7 @@ object SharyDimens {
 
     // Та же вкладка у всех остальных участников: окно опускается ниже и охватывает кнопку остановки
     val MiddleBottomInsetRoomMember: Dp =
-        ScreenOuterMargin + BottomAreaBarHeight - 12.dp
+        ScreenOuterMargin + BottomAreaBarHeight + AddButtonSize / 2 + 12.dp
 
     // Толщина комикс-контура панелей
     val GlassBorderWidth: Dp = 2.5.dp

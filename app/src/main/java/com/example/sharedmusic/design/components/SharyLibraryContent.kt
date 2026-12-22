@@ -1,11 +1,9 @@
 package com.example.sharedmusic.design.components
 
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -21,6 +19,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -28,10 +27,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,16 +44,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -61,15 +57,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sharedmusic.R
-import com.example.sharedmusic.design.navigation.MAX_RECENT_SEARCH_ENTRIES
 import com.example.sharedmusic.design.theme.SharyComic
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyFontFamily
 import com.example.sharedmusic.design.theme.SharyThemeTokens
+import com.example.sharedmusic.localization.Strings
+import com.example.sharedmusic.logic.library.MAX_RECENT_SEARCH_ENTRIES
+import com.example.sharedmusic.logic.library.SongExtraMetadata
+import com.example.sharedmusic.logic.library.SongSortMode
+import com.example.sharedmusic.logic.library.compareSharySongTitles
+import com.example.sharedmusic.logic.library.matchesTrack
 import com.example.sharedmusic.logic.model.Song
 import java.util.Locale
 
@@ -78,7 +78,6 @@ private enum class LibraryFilterTab {
     FAVORITES
 }
 
-private const val MAX_RECENT_VISIBLE_CHARS = 30
 
 private fun stableLibrarySongKey(song: Song): String =
     if (song.id.isNotBlank()) "id:${song.id}" else "uri:${song.uri}"
@@ -150,7 +149,7 @@ fun SharyLibraryContent(
             if (query.isEmpty()) {
                 uniqueSongs
             } else {
-                uniqueSongs.filter { song -> containsCharsInOrder(title = song.title, query = query) }
+                uniqueSongs.filter { song -> song.title.matchesTrack(query) }
             }
         } else {
             when (activeFilter) {
@@ -172,52 +171,46 @@ fun SharyLibraryContent(
             .fillMaxSize()
             .padding(horizontal = 4.dp, vertical = 4.dp)
     ) {
-        Crossfade(
-            targetState = isSearchActive,
-            animationSpec = tween(durationMillis = 140),
-            label = "libraryHeaderMerge"
-        ) { searchMode ->
-            if (searchMode) {
-                MergedSearchHeaderBar(
-                    query = searchQuery,
-                    onQueryChange = onSearchQueryChange,
-                    onSubmitQuery = {
-                        if (searchQuery.isNotBlank()) {
-                            onCommitSearchEntry(searchQuery)
-                        }
-                    },
-                    sortMode = sortMode,
-                    onCycleSortMode = { setSortMode(sortMode.nextSafe()) }
-                )
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(SharyDimens.SubTabBarHeight),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    LibrarySubTabButton(
-                        label = stringResource(R.string.tab_all_songs),
-                        isSelected = activeFilter == LibraryFilterTab.ALL_SONGS,
-                        onClick = { activeFilterName = LibraryFilterTab.ALL_SONGS.name },
-                        modifier = Modifier.weight(1f)
-                    ) { tint ->
-                        SharyNoteDownloadedIcon(tint = tint)
+        if (isSearchActive) {
+            MergedSearchHeaderBar(
+                query = searchQuery,
+                onQueryChange = onSearchQueryChange,
+                onSubmitQuery = {
+                    if (searchQuery.isNotBlank()) {
+                        onCommitSearchEntry(searchQuery)
                     }
+                },
+                sortMode = sortMode,
+                onCycleSortMode = { setSortMode(sortMode.nextSafe()) }
+            )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(SharyDimens.SubTabBarHeight),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LibrarySubTabButton(
+                    label = Strings.text(R.string.tab_all_songs),
+                    isSelected = activeFilter == LibraryFilterTab.ALL_SONGS,
+                    onClick = { activeFilterName = LibraryFilterTab.ALL_SONGS.name },
+                    modifier = Modifier.weight(1f)
+                ) { tint ->
+                    SharyNoteDownloadedIcon(tint = tint)
+                }
 
-                    LibrarySubTabButton(
-                        label = stringResource(R.string.tab_favorite_songs),
-                        isSelected = activeFilter == LibraryFilterTab.FAVORITES,
-                        onClick = { activeFilterName = LibraryFilterTab.FAVORITES.name },
-                        modifier = Modifier.weight(1f)
-                    ) { tint ->
-                        SharyHeartIcon(
-                            filled = activeFilter == LibraryFilterTab.FAVORITES,
-                            tint = tint,
-                            modifier = Modifier.size(SharyDimens.SubTabIconSize)
-                        )
-                    }
+                LibrarySubTabButton(
+                    label = Strings.text(R.string.tab_favorite_songs),
+                    isSelected = activeFilter == LibraryFilterTab.FAVORITES,
+                    onClick = { activeFilterName = LibraryFilterTab.FAVORITES.name },
+                    modifier = Modifier.weight(1f)
+                ) { tint ->
+                    SharyHeartIcon(
+                        filled = activeFilter == LibraryFilterTab.FAVORITES,
+                        tint = tint,
+                        modifier = Modifier.size(SharyDimens.SubTabIconSize)
+                    )
                 }
             }
         }
@@ -259,7 +252,7 @@ fun SharyLibraryContent(
                     .fillMaxWidth()
                     .weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(top = 2.dp, bottom = 28.dp)
+                contentPadding = PaddingValues(start = 3.dp, end = 8.dp, top = 4.dp, bottom = 28.dp)
             ) {
                 items(
                     items = displayedSongs,
@@ -291,12 +284,13 @@ fun SharyLibraryContent(
 
 // Единая поисковая строка: при наборе текста слева от лупы появляются крестик очистки и вертикальная чёрточка
 @Composable
-private fun MergedSearchHeaderBar(
+internal fun MergedSearchHeaderBar(
     query: String,
     onQueryChange: (String) -> Unit,
     onSubmitQuery: () -> Unit,
     sortMode: SongSortMode,
-    onCycleSortMode: () -> Unit
+    onCycleSortMode: () -> Unit,
+    placeholder: String = Strings.text(R.string.search_placeholder)
 ) {
     val surfaces = SharyThemeTokens.surfaces
     val shape = RoundedCornerShape(SharyDimens.PanelInnerElementRadius)
@@ -340,8 +334,8 @@ private fun MergedSearchHeaderBar(
             .fillMaxWidth()
             .height(SharyDimens.SubTabBarHeight)
             .comicShadow(shape).clip(shape)
-            .background(surfaces.songRowFill)
-            .border(
+            .background(surfaces.songRowFill.copy(alpha = 0.88f))
+            .inkBorder(
                 width = SharyComic.ContourBold,
                 color = surfaces.songRowBorder,
                 shape = shape
@@ -354,8 +348,8 @@ private fun MergedSearchHeaderBar(
             contentAlignment = Alignment.CenterStart
         ) {
             if (query.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.search_placeholder),
+                Text(modifier = Modifier.songMarquee(),
+                    text = placeholder,
                     color = surfaces.textSecondary,
                     fontSize = 14.sp,
                     maxLines = 1
@@ -387,7 +381,7 @@ private fun MergedSearchHeaderBar(
         if (query.isNotEmpty()) {
             Spacer(modifier = Modifier.width(4.dp))
 
-            val clearTextDesc = stringResource(R.string.action_clear_search_text)
+            val clearTextDesc = Strings.text(R.string.action_clear_search_text)
             Box(
                 modifier = Modifier
                     .size(28.dp)
@@ -448,7 +442,7 @@ private fun MergedSearchHeaderBar(
 
         Spacer(modifier = Modifier.width(2.dp))
 
-        val sortDescription = stringResource(sortMode.labelResId)
+        val sortDescription = Strings.text(sortMode.labelResId)
         Box(
             modifier = Modifier
                 .size(38.dp)
@@ -503,7 +497,9 @@ private fun RecentSearchesSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp),
+            .heightIn(max = 104.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         FlowRow(
@@ -534,7 +530,7 @@ private fun RecentSearchesSection(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = stringResource(R.string.action_clear_recent),
+                text = Strings.text(R.string.action_clear_recent),
                 color = surfaces.textSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
@@ -577,8 +573,8 @@ private fun RecentSearchBrickChip(
         modifier = Modifier
             .height(27.dp)
             .comicShadow(chipShape).clip(chipShape)
-            .background(surfaces.recentChipFill)
-            .border(
+            .background(surfaces.recentChipFill.copy(alpha = 0.88f))
+            .inkBorder(
                 width = SharyComic.ContourBold,
                 color = surfaces.songRowBorder,
                 shape = chipShape
@@ -589,7 +585,7 @@ private fun RecentSearchBrickChip(
     ) {
         // Длинные слова не помещаются молча — они бегут справа налево,
         // как текст в карточках музыки и с той же скоростью
-        RightToLeftFadingSongTitle(
+        MarqueeLabel(
             title = text,
             textColor = surfaces.textPrimary.copy(alpha = 0.88f),
             modifier = Modifier
@@ -677,7 +673,7 @@ private fun LibrarySubTabButton(
             .drawBehind {
                 drawRect(color = containerColorState.value)
             }
-            .border(
+            .inkBorder(
                 width = SharyComic.ContourBold,
                 color = surfaces.songRowBorder,
                 shape = tabShape
@@ -714,10 +710,7 @@ private fun SharySongRow(
     modifier: Modifier = Modifier
 ) {
     val surfaces = SharyThemeTokens.surfaces
-    // Хук метаданных вызывается БЕЗУСЛОВНО (иначе при смене null ↔ non-null в «помнит ли
-    // Compose» позиция вызова меняется и приложение падает — это и был вылет при поиске)
-    val rememberedMetadata = rememberSongExtraMetadata(song).value
-    val metadata = preloadedMetadata ?: rememberedMetadata
+    val metadata = preloadedMetadata ?: SongExtraMetadata(durationMs = song.durationMs)
     val rowShape = RoundedCornerShape(SharyDimens.PanelInnerElementRadius)
     val coverShape = RoundedCornerShape(SharyDimens.PanelInnerElementRadius)
 
@@ -733,7 +726,7 @@ private fun SharySongRow(
 
     val durationText = formatSongDuration(metadata.durationMs)
     val sizeMb = metadata.sizeBytes.toDouble() / (1024.0 * 1024.0)
-    val sizeText = stringResource(
+    val sizeText = Strings.text(
         R.string.song_size_mb_format,
         sizeMb.coerceAtLeast(0.1)
     )
@@ -748,9 +741,9 @@ private fun SharySongRow(
             .fillMaxWidth()
             .comicShadow(rowShape).clip(rowShape)
             .drawBehind {
-                drawRect(color = rowBackgroundState.value)
+                drawRect(color = rowBackgroundState.value.copy(alpha = 0.88f))
             }
-            .border(
+            .inkBorder(
                 width = SharyComic.ContourBold,
                 color = surfaces.songRowBorder,
                 shape = rowShape
@@ -789,7 +782,7 @@ private fun SharySongRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.Center
         ) {
-            RightToLeftFadingSongTitle(
+            MarqueeLabel(
                 title = song.title,
                 textColor = surfaces.textPrimary,
                 fontSize = 14.sp,
@@ -797,12 +790,11 @@ private fun SharySongRow(
                 modifier = Modifier.fillMaxWidth().height(20.dp)
             )
             Spacer(modifier = Modifier.height(3.dp))
-            Text(
+            Text(modifier = Modifier.songMarquee(),
                 text = metaSubtitle,
                 color = surfaces.textSecondary,
                 fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 1
             )
         }
 
@@ -815,7 +807,7 @@ private fun SharySongRow(
         )
 
         SongRowIconButton(
-            label = stringResource(R.string.action_delete_song),
+            label = Strings.text(R.string.action_delete_song),
             isSelected = false,
             onClick = onDeleteClick
         ) {
@@ -896,20 +888,6 @@ private fun applySortAndFormatFilter(
         // По алфавиту (по классике: сначала цифры, потом буквы)
         SongSortMode.TITLE_ASC -> list.sortedWith { first, second -> compareSharySongTitles(first.title, second.title) }
     }
-}
-
-private fun containsCharsInOrder(title: String, query: String): Boolean {
-    if (query.isEmpty()) return true
-    if (title.isEmpty()) return false
-    var queryIndex = 0
-    for (ch in title) {
-        if (queryIndex >= query.length) return true
-        if (ch.equals(query[queryIndex], ignoreCase = true)) {
-            queryIndex++
-            if (queryIndex == query.length) return true
-        }
-    }
-    return false
 }
 
 internal fun formatSongDuration(durationMs: Long): String {

@@ -1,10 +1,8 @@
 package com.example.sharedmusic.design.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,9 +26,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.sharedmusic.design.navigation.AppSettingsState
+import com.example.sharedmusic.R
 import com.example.sharedmusic.design.theme.SharyComic
 import com.example.sharedmusic.design.theme.SharyThemeTokens
+import com.example.sharedmusic.localization.Strings
+import com.example.sharedmusic.logic.settings.AppSettingsState
 
 // Личные настройки участника комнаты (открываются его собственной шестерёнкой в кружочке).
 // Каждый пользователь видит только свою шестерёнку и меняет только свои параметры.
@@ -56,13 +56,13 @@ fun SharyRoomPersonalSettingsDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Мои настройки",
+                    text = Strings.text(R.string.ui_my_settings),
                     color = surfaces.textPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Влияют только на это устройство и не меняют настройки других участников",
+                    text = Strings.text(R.string.ui_these_preferences_apply_only_to_this_device),
                     color = surfaces.textSecondary,
                     fontSize = 11.sp
                 )
@@ -70,11 +70,11 @@ fun SharyRoomPersonalSettingsDialog(
                 Spacer(modifier = Modifier.height(2.dp))
 
                 PersonalSettingsToggleRow(
-                    title = "Уведомления чата",
+                    title = Strings.text(R.string.ui_chat_notifications),
                     subtitle = if (settings.chatNotificationsEnabled) {
-                        "Новые сообщения отмечаются счётчиком у значка чата"
+                        Strings.text(R.string.ui_a_badge_shows_the_number_of_new)
                     } else {
-                        "У значка чата появится пульсирующий «!» о новых сообщениях"
+                        Strings.text(R.string.ui_a_pulsing_exclamation_mark_indicates_new_messages)
                     },
                     checked = settings.chatNotificationsEnabled,
                     onCheckedChange = { enabled ->
@@ -83,11 +83,11 @@ fun SharyRoomPersonalSettingsDialog(
                 )
 
                 PersonalSettingsToggleRow(
-                    title = "Автозагрузка песен комнаты",
+                    title = Strings.text(R.string.ui_auto_download_room_songs),
                     subtitle = if (settings.autoDownloadRoomTracks) {
-                        "Песня админа сразу загружается и готова к прослушиванию"
+                        Strings.text(R.string.ui_songs_shared_by_the_admin_download_automatically)
                     } else {
-                        "Песня ждёт вашего нажатия на значок получения файла"
+                        Strings.text(R.string.ui_tap_the_download_icon_to_receive_a)
                     },
                     checked = settings.autoDownloadRoomTracks,
                     onCheckedChange = { enabled ->
@@ -97,11 +97,11 @@ fun SharyRoomPersonalSettingsDialog(
 
                 if (isInActiveRoom) {
                     PersonalSettingsToggleRow(
-                        title = "Синхронизация с админом",
+                        title = Strings.text(R.string.ui_sync_with_admin),
                         subtitle = if (settings.syncListeningEnabled) {
-                            "Песни, перемотка и пауза админа повторяются у вас"
+                            Strings.text(R.string.ui_follow_the_playback_seeks_and_pauses_of)
                         } else {
-                            "Вы слушаете независимо: на аватарке видна линия разрыва"
+                            Strings.text(R.string.ui_independent_playback_is_indicated_on_your_avatar)
                         },
                         checked = settings.syncListeningEnabled,
                         onCheckedChange = { enabled ->
@@ -115,7 +115,7 @@ fun SharyRoomPersonalSettingsDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text(
-                    text = "Готово",
+                    text = Strings.text(R.string.ui_done),
                     color = surfaces.textPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium
@@ -137,8 +137,8 @@ private fun PersonalSettingsToggleRow(
         modifier = Modifier
             .fillMaxWidth()
             .comicShadow(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
-            .background(surfaces.songRowFill)
-            .border(SharyComic.ContourThin, surfaces.songRowBorder, RoundedCornerShape(18.dp))
+            .background(surfaces.songRowFill.copy(alpha = 0.88f))
+            .inkBorder(SharyComic.ContourThin, surfaces.songRowBorder, RoundedCornerShape(18.dp))
             .clickable { onCheckedChange(!checked) }
             .padding(horizontal = 11.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically

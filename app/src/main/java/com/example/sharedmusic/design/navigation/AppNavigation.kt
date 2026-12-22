@@ -22,32 +22,43 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.sharedmusic.R
 import com.example.sharedmusic.design.components.SharyAdminSelfSettingsDialog
-import com.example.sharedmusic.design.components.SongCoverOverrideStore
 import com.example.sharedmusic.design.components.SharyKickParticipantConfirmDialog
 import com.example.sharedmusic.design.components.SharyLeaveRoomConfirmDialog
 import com.example.sharedmusic.design.components.SharyManageParticipantDialog
 import com.example.sharedmusic.design.components.SharyProfileContent
 import com.example.sharedmusic.design.components.SharyRoomChatDialog
-import com.example.sharedmusic.design.components.SharyRoomPersonalSettingsDialog
 import com.example.sharedmusic.design.components.SharyRoomMiddleContent
 import com.example.sharedmusic.design.components.SharyRoomParticipantsStrip
+import com.example.sharedmusic.design.components.SharyRoomPersonalSettingsDialog
 import com.example.sharedmusic.design.components.SharySettingsContent
 import com.example.sharedmusic.design.room.rememberRoomExtendedController
 import com.example.sharedmusic.design.screens.SharyShellScreen
 import com.example.sharedmusic.design.theme.SharyTheme
+import com.example.sharedmusic.localization.Strings
+import com.example.sharedmusic.logic.library.FavoriteSongsStore
+import com.example.sharedmusic.logic.library.RoomCacheCleaner
+import com.example.sharedmusic.logic.library.SongCoverOverrideStore
+import com.example.sharedmusic.logic.library.SongDuplicateGuard
 import com.example.sharedmusic.logic.model.RoomDevice
 import com.example.sharedmusic.logic.model.RoomRole
 import com.example.sharedmusic.logic.model.RoomTrack
 import com.example.sharedmusic.logic.model.Song
+import com.example.sharedmusic.design.bindings.SharyAudioEffectsBridge
+import com.example.sharedmusic.logic.profile.UserProfileStore
+import com.example.sharedmusic.design.bindings.PartnerPlaybackBridge
+import com.example.sharedmusic.logic.room.playlist.playableSongs
 import com.example.sharedmusic.logic.room.RoomController
+import com.example.sharedmusic.logic.settings.AppSettingsState
+import com.example.sharedmusic.logic.settings.AppSettingsStore
 import com.example.sharedmusic.logic.viewmodel.MusicViewModel
+import java.io.File
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import kotlin.math.abs
 
 // Корневая точка входа UI SHARY:
 // - 3 темы оформления: Тёмная, Серая (текущая) и Светлая на базе Milk (#FFFDF4) + Black (#222323);
@@ -107,7 +118,7 @@ fun AppNavigation() {
     var isWifiConnectedNow by remember { mutableStateOf(AppSettingsStore.isWifiConnected(appContext)) }
 
     // Флаг: выбор песен запущен кнопкой "+" внутри активной Комнаты -> после импорта сразу отправляем в комнату
-    var pendingShareAfterPick by remember { mutableStateOf(false) }
+    var pickerRoomCode by rememberSaveable { mutableStateOf<String?>(null) }
 
     var globalBannerNotice by remember { mutableStateOf<String?>(null) }
     var externalReactionTrigger by rememberSaveable { mutableIntStateOf(0) }
@@ -136,11 +147,6 @@ fun AppNavigation() {
     // Личная библиотека пользователя: локально добавленные песни + песни, скачанные пользователем кнопкой ⤓ в Комнате
     val userLibrarySongs = remember(allSongs, savedRemoteIdSet) {
         allSongs.filter { song -> !song.isRemote || song.id in savedRemoteIdSet }
-    }
-
-    val updateSettings: (AppSettingsState) -> Unit = { updated ->
-        appSettings = updated
-        AppSettingsStore.save(appContext, updated)
     }
 
     // Актуализируем размер временного кэша и статус Wi-Fi при открытии Настроек
@@ -177,6 +183,18 @@ fun AppNavigation() {
         }
     )
 
+    val updateSettings: (AppSettingsState) -> Unit = { updated ->
+        if (updated.language != appSettings.language) {
+            Strings.select(appContext, updated.language)
+            globalBannerNotice = null
+            extendedRoom.toastNotice = null
+            connectionManager.statusMessage = if (connectionManager.isBusy) Strings.text(R.string.working) else ""
+            connectionManager.progressText = ""
+        }
+        appSettings = updated
+        AppSettingsStore.save(appContext, updated)
+    }
+
     // Полное выключение по таймеру сна: стоп музыки, выход из комнаты и закрытие приложения
     val triggerSleepTimerShutdown: (String) -> Unit = { message ->
         sleepTimerRemainingSec = 0
@@ -207,7 +225,7 @@ fun AppNavigation() {
             delay(1_000L)
             sleepTimerRemainingSec -= 1
             if (sleepTimerRemainingSec == 0) {
-                triggerSleepTimerShutdown("Таймер сна сработал — музыка остановлена")
+                triggerSleepTimerShutdown(Strings.text(R.string.ui_sleep_timer_ended_music_stopped))
             }
         }
     }
@@ -228,7 +246,7 @@ fun AppNavigation() {
     BackHandler(enabled = selectedTab == SharyTab.ROOM && activeRoomCode != null) {
         when {
             extendedRoom.isChatOpen -> extendedRoom.closeChat()
-            isRoomSearchOpen -> isRoomSearchOpen = false
+            isRoomSearchOpen -> roomSearchCloseRequests++
             else -> showLeaveRoomConfirm = true
         }
     }
@@ -320,7 +338,7 @@ fun AppNavigation() {
             syncListening = false
             extendedRoom.setSyncListeningEnabled(false)
             updateSettings(appSettings.copy(syncListeningEnabled = false))
-            extendedRoom.toastNotice = "Синхронизация отключена — вы слушаете независимо"
+            extendedRoom.toastNotice = Strings.text(R.string.ui_sync_off_you_are_listening_independently)
         }
     }
 
@@ -349,16 +367,16 @@ fun AppNavigation() {
         updateSettings(appSettings.copy(syncListeningEnabled = next))
         if (next) {
             // Мгновенная ресинхронизация: пробуем подхватить текущее состояние админа
-            extendedRoom.toastNotice = "Синхронизация включена — слушаем вместе с админом"
+            extendedRoom.toastNotice = Strings.text(R.string.ui_sync_on_following_the_admin)
         } else {
-            extendedRoom.toastNotice = "Синхронизация выключена — независимое прослушивание"
+            extendedRoom.toastNotice = Strings.text(R.string.ui_sync_off_independent_playback)
         }
     }
 
     // Безопасная отправка трека в Комнату с учётом настроек «Только по Wi-Fi» и «Только безопасные MP3»
     val shareSongWithGuards: (Song) -> Unit = shareGuard@{ song ->
         if (appSettings.wifiOnlyTransfers && !AppSettingsStore.isWifiConnected(appContext)) {
-            extendedRoom.toastNotice = "Включена передача только по Wi-Fi (подключитесь к Wi-Fi)"
+            extendedRoom.toastNotice = Strings.text(R.string.ui_wi_fi_only_transfers_enabled_connect_to)
             return@shareGuard
         }
         if (appSettings.onlySafeMp3Files) {
@@ -370,7 +388,7 @@ fun AppNavigation() {
                 AppSettingsStore.isSafeMp3Uri(appContext, song.uri)
             }
             if (!ok) {
-                extendedRoom.toastNotice = "Отправка отклонена: разрешены только безопасные MP3"
+                extendedRoom.toastNotice = Strings.text(R.string.ui_upload_blocked_only_safe_mp3_files_are)
                 return@shareGuard
             }
         }
@@ -381,8 +399,8 @@ fun AppNavigation() {
     val musicPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetMultipleContents()
     ) { uris ->
-        val shareToRoom = pendingShareAfterPick
-        pendingShareAfterPick = false
+        val targetRoom = pickerRoomCode
+        pickerRoomCode = null
 
         if (uris.isNotEmpty()) {
             coroutineScope.launch {
@@ -412,9 +430,9 @@ fun AppNavigation() {
 
                 // Если "+" был нажат прямо в Комнате и у пользователя есть права — сразу отправляем добавленные песни в комнату
                 if (
-                    shareToRoom &&
+                    targetRoom != null &&
                     uniqueUris.isNotEmpty() &&
-                    connectionManager.currentRoomCode != null &&
+                    connectionManager.currentRoomCode == targetRoom &&
                     connectionManager.canShareMusic() &&
                     !connectionManager.isBusy
                 ) {
@@ -422,7 +440,7 @@ fun AppNavigation() {
                     if (newlyAdded.isNotEmpty()) {
                         if (appSettings.wifiOnlyTransfers && !AppSettingsStore.isWifiConnected(appContext)) {
                             extendedRoom.toastNotice =
-                                "Песни добавлены локально. Для отправки в комнату нужен Wi-Fi"
+                                Strings.text(R.string.ui_songs_saved_locally_wi_fi_is_required)
                         } else {
                             connectionManager.shareSongs(newlyAdded)
                         }
@@ -431,16 +449,16 @@ fun AppNavigation() {
 
                 when {
                     rejectedMp3Count > 0 && uniqueUris.isEmpty() -> {
-                        globalBannerNotice = "Разрешены только безопасные MP3-файлы (отклонено: $rejectedMp3Count)"
+                        globalBannerNotice = Strings.text(R.string.ui_only_safe_mp3_files_are_allowed_rejected, rejectedMp3Count)
                     }
                     skippedDuplicates > 0 && uniqueUris.isEmpty() -> {
-                        globalBannerNotice = "Эта песня уже добавлена в вашу библиотеку"
+                        globalBannerNotice = Strings.text(R.string.ui_this_song_is_already_in_your_library)
                     }
                     rejectedMp3Count > 0 || skippedDuplicates > 0 -> {
                         globalBannerNotice = buildString {
-                            append("Добавлено: ${uniqueUris.size}")
-                            if (skippedDuplicates > 0) append(" • дубликатов: $skippedDuplicates")
-                            if (rejectedMp3Count > 0) append(" • не MP3: $rejectedMp3Count")
+                            append(Strings.text(R.string.ui_added, uniqueUris.size))
+                            if (skippedDuplicates > 0) append(Strings.text(R.string.ui_duplicates, skippedDuplicates))
+                            if (rejectedMp3Count > 0) append(Strings.text(R.string.ui_non_mp3, rejectedMp3Count))
                         }
                     }
                 }
@@ -449,9 +467,11 @@ fun AppNavigation() {
     }
 
     val launchSongPicker: (forRoom: Boolean) -> Unit = { forRoom ->
-        pendingShareAfterPick = forRoom
-        val mimeFilter = if (appSettings.onlySafeMp3Files) "audio/mpeg" else "audio/*"
-        musicPickerLauncher.launch(mimeFilter)
+        if (!forRoom || (connectionManager.currentRoomCode != null && connectionManager.canShareMusic())) {
+            pickerRoomCode = if (forRoom) connectionManager.currentRoomCode else null
+            val mimeFilter = if (appSettings.onlySafeMp3Files) "audio/mpeg" else "audio/*"
+            musicPickerLauncher.launch(mimeFilter)
+        }
     }
 
     val avatarPickerLauncher = rememberLauncherForActivityResult(
@@ -462,7 +482,7 @@ fun AppNavigation() {
                 val updated = UserProfileStore.importAvatarFromUri(appContext, uri)
                 if (updated != null) {
                     localProfile = updated
-                    globalBannerNotice = "Аватарка профиля обновлена"
+                    globalBannerNotice = Strings.text(R.string.ui_profile_picture_updated)
                 }
             }
         }
@@ -481,9 +501,9 @@ fun AppNavigation() {
                     SongCoverOverrideStore.saveFromUri(appContext, targetId, uri)
                 }
                 globalBannerNotice = if (saved) {
-                    "Обложка песни обновлена"
+                    Strings.text(R.string.ui_cover_art_updated)
                 } else {
-                    "Не удалось загрузить изображение"
+                    Strings.text(R.string.ui_could_not_load_image)
                 }
             }
         }
@@ -500,7 +520,7 @@ fun AppNavigation() {
             librarySongs = userLibrarySongs
         )
         if (alreadyExists) {
-            extendedRoom.toastNotice = "Эта песня уже есть в вашей библиотеке"
+            extendedRoom.toastNotice = Strings.text(R.string.ui_this_song_is_already_in_your_library_147)
             return@saveGuard
         }
 
@@ -508,12 +528,12 @@ fun AppNavigation() {
             if (appSettings.onlySafeMp3Files) {
                 val f = songObj.uri.path?.let { File(it) }
                 if (f != null && f.exists() && !AppSettingsStore.isSafeMp3File(f)) {
-                    extendedRoom.toastNotice = "Сохранение отклонено: включён фильтр «Только безопасные MP3»"
+                    extendedRoom.toastNotice = Strings.text(R.string.ui_save_blocked_by_the_safe_mp3_filter)
                     return@saveGuard
                 }
             }
             markRemoteSongSavedToLibrary(songObj.id)
-            extendedRoom.toastNotice = "Вы добавили музыку к себе в список"
+            extendedRoom.toastNotice = Strings.text(R.string.ui_added_to_your_library)
         } else if (roomTrack != null) {
             val cachedSong = allSongs.firstOrNull {
                 it.id == roomTrack.id ||
@@ -524,25 +544,25 @@ fun AppNavigation() {
                 if (appSettings.onlySafeMp3Files) {
                     val f = cachedSong.uri.path?.let { File(it) }
                     if (f != null && f.exists() && !AppSettingsStore.isSafeMp3File(f)) {
-                        extendedRoom.toastNotice = "Сохранение отклонено: файл не является безопасным MP3"
+                        extendedRoom.toastNotice = Strings.text(R.string.ui_save_blocked_the_file_is_not_a)
                         return@saveGuard
                     }
                 }
                 markRemoteSongSavedToLibrary(cachedSong.id)
-                extendedRoom.toastNotice = "Вы добавили музыку к себе в список"
+                extendedRoom.toastNotice = Strings.text(R.string.ui_added_to_your_library)
             } else {
                 if (appSettings.wifiOnlyTransfers && !AppSettingsStore.isWifiConnected(appContext)) {
-                    extendedRoom.toastNotice = "Включена загрузка только по Wi-Fi"
+                    extendedRoom.toastNotice = Strings.text(R.string.ui_wi_fi_only_downloads_enabled)
                     return@saveGuard
                 }
                 if (appSettings.onlySafeMp3Files && !AppSettingsStore.isSafeMp3RoomTrackMetadata(roomTrack)) {
-                    extendedRoom.toastNotice = "Скачивание отклонено: разрешены только безопасные MP3"
+                    extendedRoom.toastNotice = Strings.text(R.string.ui_download_blocked_only_safe_mp3_files_are)
                     return@saveGuard
                 }
                 connectionManager.downloadTrack(roomTrack) { downloadedFile ->
                     if (appSettings.onlySafeMp3Files && !AppSettingsStore.isSafeMp3File(downloadedFile)) {
                         runCatching { downloadedFile.delete() }
-                        extendedRoom.toastNotice = "Файл отклонён проверкой безопасности MP3"
+                        extendedRoom.toastNotice = Strings.text(R.string.ui_file_rejected_by_the_mp3_safety_check)
                         return@downloadTrack
                     }
                     musicViewModel.addSongFromFile(
@@ -551,7 +571,7 @@ fun AppNavigation() {
                         songId = roomTrack.id
                     )
                     markRemoteSongSavedToLibrary(roomTrack.id)
-                    extendedRoom.toastNotice = "Вы добавили музыку к себе в список"
+                    extendedRoom.toastNotice = Strings.text(R.string.ui_added_to_your_library)
                 }
             }
         }
@@ -587,6 +607,7 @@ fun AppNavigation() {
                         isLibraryPlayerOpen = false
                     }
                 } else {
+                    if (isSearchActive) closeSearchCleanly()
                     selectedTabName = tab.name
                     isRoomSearchOpen = false
                     // Кнопка «Комната» возвращает из поиска музыки обратно в комнату
@@ -602,7 +623,7 @@ fun AppNavigation() {
             isLibraryPlayerOpen = isLibraryPlayerOpen,
             favoriteSongIds = favoriteSongIdSet,
             isSearchActive = isSearchActive,
-            isMainAdminInRoom = connectionManager.myRole == RoomRole.ADMIN,
+            showRoomTransport = connectionManager.canControlPlayback() || isRoomSearchOpen,
             searchQuery = searchQuery,
             onSearchQueryChange = { newQuery -> searchQuery = newQuery },
             recentSearches = recentSearches,
@@ -706,8 +727,8 @@ fun AppNavigation() {
             onCopyRoomCodeClick = {
                 val code = activeRoomCode ?: return@SharyShellScreen
                 val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                clipboard?.setPrimaryClip(ClipData.newPlainText("SHARY Room Code", code))
-                extendedRoom.toastNotice = "Код комнаты #$code скопирован"
+                clipboard?.setPrimaryClip(ClipData.newPlainText(Strings.text(R.string.room_code), code))
+                extendedRoom.toastNotice = Strings.text(R.string.ui_room_code_copied, code)
             },
             onShareRoomCodeClick = {
                 val code = activeRoomCode ?: return@SharyShellScreen
@@ -715,10 +736,10 @@ fun AppNavigation() {
                     type = "text/plain"
                     putExtra(
                         Intent.EXTRA_TEXT,
-                        "Присоединяйся к комнате прослушивания в SHARY! Код комнаты: $code"
+                        Strings.text(R.string.ui_join_my_listening_room_on_shary_room, code)
                     )
                 }
-                val chooser = Intent.createChooser(shareIntent, "Поделиться кодом комнаты").apply {
+                val chooser = Intent.createChooser(shareIntent, Strings.text(R.string.ui_share_room_code)).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 runCatching { activityContext.startActivity(chooser) }
@@ -749,19 +770,13 @@ fun AppNavigation() {
                     if (!connectionManager.canControlPlayback()) {
                         disableSyncByUserAction()
                     }
-                    val roomPlaylist = connectionManager.roomTracks.mapNotNull { rt ->
-                        allSongs.firstOrNull {
-                            it.id == rt.id ||
-                                SongDuplicateGuard.normalizeSongTitle(it.title) ==
-                                SongDuplicateGuard.normalizeSongTitle(rt.title)
-                        }
-                    }
+                    val roomPlaylist = connectionManager.roomTracks.playableSongs(allSongs)
                     if (currentSong != null) {
                         musicViewModel.toggleMusic()
                     } else if (roomPlaylist.isNotEmpty()) {
                         musicViewModel.playSong(roomPlaylist.first())
                     } else if (userLibrarySongs.isNotEmpty() && connectionManager.canShareMusic()) {
-                        extendedRoom.toastNotice = "Выберите мини-пластинку справа для отправки в комнату"
+                        extendedRoom.toastNotice = Strings.text(R.string.ui_choose_a_record_on_the_right_to)
                     }
                 } else {
                     if (currentSong != null) {
@@ -776,13 +791,7 @@ fun AppNavigation() {
                     if (!connectionManager.canControlPlayback()) {
                         disableSyncByUserAction()
                     }
-                    val roomPlaylist = connectionManager.roomTracks.mapNotNull { rt ->
-                        allSongs.firstOrNull {
-                            it.id == rt.id ||
-                                SongDuplicateGuard.normalizeSongTitle(it.title) ==
-                                SongDuplicateGuard.normalizeSongTitle(rt.title)
-                        }
-                    }
+                    val roomPlaylist = connectionManager.roomTracks.playableSongs(allSongs)
                     if (roomPlaylist.isNotEmpty()) {
                         val pos = musicViewModel.positionMs.value
                         if (currentSong != null && pos > 3_000L) {
@@ -816,13 +825,7 @@ fun AppNavigation() {
                     if (!connectionManager.canControlPlayback()) {
                         disableSyncByUserAction()
                     }
-                    val roomPlaylist = connectionManager.roomTracks.mapNotNull { rt ->
-                        allSongs.firstOrNull {
-                            it.id == rt.id ||
-                                SongDuplicateGuard.normalizeSongTitle(it.title) ==
-                                SongDuplicateGuard.normalizeSongTitle(rt.title)
-                        }
-                    }
+                    val roomPlaylist = connectionManager.roomTracks.playableSongs(allSongs)
                     if (roomPlaylist.isNotEmpty()) {
                         val anchorId = currentSong?.id
                         val currentIdx = roomPlaylist.indexOfFirst { it.id == anchorId }
@@ -846,7 +849,7 @@ fun AppNavigation() {
                     val currentIdx = userLibrarySongs.indexOfFirst { it.id == anchorId }
                     val nextSong = when {
                         isShuffleEnabled && userLibrarySongs.size > 1 -> {
-                            userLibrarySongs.filter { it.id != anchorId }.random()
+                            userLibrarySongs.filter { it.id != anchorId }.randomOrNull() ?: userLibrarySongs.first()
                         }
                         isRepeatEnabled && anchorId != null && userLibrarySongs.size == 1 -> {
                             if (currentSong?.id == anchorId) {
@@ -870,14 +873,14 @@ fun AppNavigation() {
             },
             onShuffleClick = {
                 if (selectedTab == SharyTab.ROOM && activeRoomCode != null && !connectionManager.canControlPlayback()) {
-                    extendedRoom.toastNotice = "Режимом воспроизведения управляют админы"
+                    extendedRoom.toastNotice = Strings.text(R.string.ui_admins_control_playback_mode)
                 } else {
                     isShuffleEnabled = !isShuffleEnabled
                 }
             },
             onRepeatClick = {
                 if (selectedTab == SharyTab.ROOM && activeRoomCode != null && !connectionManager.canControlPlayback()) {
-                    extendedRoom.toastNotice = "Режимом воспроизведения управляют админы"
+                    extendedRoom.toastNotice = Strings.text(R.string.ui_admins_control_playback_mode)
                 } else {
                     isRepeatEnabled = !isRepeatEnabled
                 }
@@ -920,9 +923,9 @@ fun AppNavigation() {
                             }
                             else -> {
                                 val roleDesc = when (device.role) {
-                                    RoomRole.ADMIN -> "Главный админ"
-                                    RoomRole.MODERATOR -> "Подадмин"
-                                    RoomRole.MEMBER -> "Участник"
+                                    RoomRole.ADMIN -> Strings.text(R.string.ui_host_69)
+                                    RoomRole.MODERATOR -> Strings.text(R.string.ui_moderator_53)
+                                    RoomRole.MEMBER -> Strings.text(R.string.ui_member)
                                 }
                                 extendedRoom.toastNotice =
                                     "${extendedRoom.resolveDisplayName(device)} • $roleDesc"
@@ -934,7 +937,7 @@ fun AppNavigation() {
                             kickConfirmParticipant = device
                         } else {
                             extendedRoom.toastNotice =
-                                "Удалять участников могут только админы"
+                                Strings.text(R.string.ui_only_admins_can_remove_members)
                         }
                     }
                 )
@@ -958,20 +961,22 @@ fun AppNavigation() {
                             musicViewModel.toggleMusic()
                         }
                     },
-                    onDownloadAndPlayRoomTrack = downloadAndPlay@{ rt ->
-                        triggerVibe()
+                    onDownloadRoomTrack = downloadAndPlay@{ rt, playAfterDownload ->
+                        if (playAfterDownload) triggerVibe()
+                        val sourceRoom = connectionManager.currentRoomCode ?: return@downloadAndPlay
                         if (appSettings.wifiOnlyTransfers && !AppSettingsStore.isWifiConnected(appContext)) {
-                            extendedRoom.toastNotice = "Включена загрузка только по Wi-Fi"
+                            extendedRoom.toastNotice = Strings.text(R.string.ui_wi_fi_only_downloads_enabled)
                             return@downloadAndPlay
                         }
                         if (appSettings.onlySafeMp3Files && !AppSettingsStore.isSafeMp3RoomTrackMetadata(rt)) {
-                            extendedRoom.toastNotice = "Трек отклонён: разрешены только безопасные MP3"
+                            extendedRoom.toastNotice = Strings.text(R.string.ui_track_rejected_only_safe_mp3_files_are)
                             return@downloadAndPlay
                         }
                         connectionManager.downloadTrack(rt) { file ->
+                            if (sourceRoom != connectionManager.currentRoomCode) return@downloadTrack
                             if (appSettings.onlySafeMp3Files && !AppSettingsStore.isSafeMp3File(file)) {
                                 runCatching { file.delete() }
-                                extendedRoom.toastNotice = "Файл отклонён проверкой безопасности MP3"
+                                extendedRoom.toastNotice = Strings.text(R.string.ui_file_rejected_by_the_mp3_safety_check)
                                 return@downloadTrack
                             }
                             musicViewModel.addSongFromFile(
@@ -980,7 +985,7 @@ fun AppNavigation() {
                                 songId = rt.id
                             )
                             val loaded = musicViewModel.songs.value.firstOrNull { it.id == rt.id }
-                            if (loaded != null) {
+                            if (playAfterDownload && sourceRoom == connectionManager.currentRoomCode && loaded != null) {
                                 musicViewModel.playSong(loaded)
                             }
                         }
@@ -1025,7 +1030,7 @@ fun AppNavigation() {
                         if (libraryMatch != null) {
                             deleteSongEverywhere(libraryMatch)
                         }
-                        extendedRoom.toastNotice = "Вы удалили музыку из своего списка"
+                        extendedRoom.toastNotice = Strings.text(R.string.ui_removed_from_your_library)
                     },
                     onToggleFavoriteSong = { favId ->
                         triggerVibe()
@@ -1066,11 +1071,11 @@ fun AppNavigation() {
                             onPickAvatarClick = { avatarPickerLauncher.launch("image/*") },
                             onClearAvatarClick = {
                                 localProfile = UserProfileStore.clearAvatar(appContext)
-                                globalBannerNotice = "Аватарка удалена"
+                                globalBannerNotice = Strings.text(R.string.ui_profile_picture_removed)
                             },
                             onSaveDisplayName = { name ->
                                 localProfile = UserProfileStore.saveDisplayName(appContext, name)
-                                globalBannerNotice = "Ник профиля сохранён"
+                                globalBannerNotice = Strings.text(R.string.ui_nickname_saved)
                             },
                             onSelectThemeMode = { chosenMode ->
                                 triggerVibe()
@@ -1107,7 +1112,7 @@ fun AppNavigation() {
                                     val mb = freed.toDouble() / (1024.0 * 1024.0)
                                     globalBannerNotice = String.format(
                                         java.util.Locale.US,
-                                        "Кэш очищен (освобождено %.2f МБ)",
+                                        Strings.text(R.string.ui_cache_cleared_2f_mb_freed),
                                         mb
                                     )
                                 }

@@ -7,7 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -18,28 +17,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
-private const val TWO_PI = (2.0 * Math.PI).toFloat()
-
 // Контроллер фоновой анимации «комиксной бумаги».
 // Значения читаются ТОЛЬКО в фазе отрисовки (drawWithCache/drawBehind),
 // поэтому экран не пересобирается ни на одном кадре.
 @Stable
 class SharyVibeController {
     val phaseRad = mutableFloatStateOf(0.85f)
-    val shimmerPhaseRad = mutableFloatStateOf(0.40f)
-    val waveIntensity = mutableFloatStateOf(0.78f)
-    val baseBrightness = mutableFloatStateOf(0.80f)
     val pulse = mutableFloatStateOf(0f)
 }
-
-// Размеры корневого контейнера без вызова рекомпозиции
-class SharyRootBoundsHolder {
-    var widthPx: Float = 0f
-    var heightPx: Float = 0f
-}
-
-val LocalSharyVibeController = compositionLocalOf { SharyVibeController() }
-val LocalSharyRootBounds = compositionLocalOf { SharyRootBoundsHolder() }
 
 // Запускает плавный цикл фона без рекомпозиций экранов.
 // В фоне (свёрнутое приложение / погасший экран) анимация полностью останавливается.
@@ -50,24 +35,6 @@ fun rememberSharyVibeController(
     motionMultiplier: Float = 1f
 ): SharyVibeController {
     val controller = remember { SharyVibeController() }
-
-    LaunchedEffect(isPlaying, motionMultiplier) {
-        val m = motionMultiplier.coerceIn(0f, 1.8f)
-        val startIntensity = controller.waveIntensity.floatValue
-        val targetIntensity = if (m <= 0.01f) 0.35f else (if (isPlaying) 1.28f else 0.78f) * (0.45f + 0.55f * m)
-        val startBrightness = controller.baseBrightness.floatValue
-        val targetBrightness = if (m <= 0.01f) 0.45f else (if (isPlaying) 1.06f else 0.80f) * (0.55f + 0.45f * m)
-
-        val anim = Animatable(0f)
-        anim.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing)
-        ) {
-            val t = value
-            controller.waveIntensity.floatValue = startIntensity + (targetIntensity - startIntensity) * t
-            controller.baseBrightness.floatValue = startBrightness + (targetBrightness - startBrightness) * t
-        }
-    }
 
     // Оптимизация под слабые устройства: фоновая бумага перерисовывается не чаще нужного
     val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
@@ -91,21 +58,16 @@ fun rememberSharyVibeController(
     LaunchedEffect(isPlaying, motionMultiplier, isScreenVisible) {
         if (motionMultiplier <= 0.01f || !isScreenVisible) return@LaunchedEffect
         val speed = (if (isPlaying) 0.92f else 0.28f) * motionMultiplier
-        var lastFrameNanos = 0L
         var lastDrawNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->
-                if (lastFrameNanos != 0L) {
-                    val deltaSec = ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                    if (frameNanos - lastDrawNanos >= vibeFrameIntervalNanos || lastDrawNanos == 0L) {
-                        lastDrawNanos = frameNanos
-                        controller.phaseRad.floatValue =
-                            (controller.phaseRad.floatValue + deltaSec * speed) % TWO_PI
-                        controller.shimmerPhaseRad.floatValue =
-                            (controller.shimmerPhaseRad.floatValue + deltaSec * 0.22f * motionMultiplier) % TWO_PI
-                    }
+                if (lastDrawNanos == 0L) {
+                    lastDrawNanos = frameNanos
+                } else if (frameNanos - lastDrawNanos >= vibeFrameIntervalNanos) {
+                    val delta = ((frameNanos - lastDrawNanos) / 1_000_000_000f).coerceAtMost(0.05f)
+                    controller.phaseRad.floatValue += delta * speed
+                    lastDrawNanos = frameNanos
                 }
-                lastFrameNanos = frameNanos
             }
         }
     }

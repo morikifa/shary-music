@@ -5,7 +5,7 @@ import com.example.sharedmusic.R
 
 // Четыре основных раздела нижней панели навигации SHARY
 enum class SharyTab(
-    @StringRes val labelResId: Int
+    @param:StringRes val labelResId: Int
 ) {
     LIBRARY(R.string.nav_library),
     ROOM(R.string.nav_room),

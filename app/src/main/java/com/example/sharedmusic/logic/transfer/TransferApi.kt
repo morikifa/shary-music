@@ -1,13 +1,15 @@
 package com.example.sharedmusic.logic.transfer
 
+import com.example.sharedmusic.R
+import com.example.sharedmusic.localization.Strings
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.IOException
-import java.util.concurrent.TimeUnit
 
 /**
  * Клиент Edge Function manage-transfer.
@@ -63,17 +65,17 @@ class TransferApi {
         val response = post(body)
 
         if (!response.optBoolean("ok", false) && response.has("error")) {
-            throw IOException("register: ${response.getString("error")}")
+            throw IOException(Strings.text(R.string.transfer_register_failed))
         }
 
         val transferId = response.optString("transfer_id", "")
         if (transferId.isBlank()) {
-            throw IOException("register: сервер не вернул transfer_id")
+            throw IOException(Strings.text(R.string.ui_registration_failed_the_server_returned_no_transfer))
         }
 
         return RegisterTransferResult(
             transferId = transferId,
-            expiresAt = response.optString("expires_at", null),
+            expiresAt = response.optString("expires_at").takeUnless { response.isNull("expires_at") },
             expectedCount = response.optInt("expected_count", expectedRecipients.size)
         )
     }
@@ -94,7 +96,7 @@ class TransferApi {
         val response = post(body)
 
         if (response.has("error") && !response.optBoolean("ok", false)) {
-            throw IOException("confirm: ${response.getString("error")}")
+            throw IOException(Strings.text(R.string.transfer_confirm_failed))
         }
 
         return ConfirmTransferResult(
@@ -122,7 +124,7 @@ class TransferApi {
         }
         val response = post(body)
         if (response.has("error") && !response.optBoolean("ok", false)) {
-            throw IOException("delete_by_path: ${response.getString("error")}")
+            throw IOException(Strings.text(R.string.transfer_delete_by_path_failed))
         }
         return response.optBoolean("ok", false)
     }
@@ -156,12 +158,12 @@ class TransferApi {
 
             if (!response.isSuccessful) {
                 throw IOException(
-                    "Edge Function HTTP ${response.code}: $text"
+                    Strings.text(R.string.transfer_http_error, response.code)
                 )
             }
 
             if (text.isBlank()) {
-                throw IOException("Edge Function вернул пустой ответ")
+                throw IOException(Strings.text(R.string.ui_edge_function_returned_an_empty_response))
             }
 
             return JSONObject(text)

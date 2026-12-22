@@ -17,8 +17,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -32,50 +30,22 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import com.example.sharedmusic.R
+import com.example.sharedmusic.localization.Strings
 import androidx.compose.ui.unit.dp
 import com.example.sharedmusic.design.navigation.SharyTab
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyThemeTokens
-import com.example.sharedmusic.R
+import com.example.sharedmusic.logic.library.SongSortMode
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
-
-// Сортировка музыки: только «по дате добавления» (сначала новые) и «по алфавиту»
-// (по классике: сначала цифры, потом буквы). Переключение идёт тапом по значку.
-enum class SongSortMode(val labelResId: Int) {
-    DATE_DESC(R.string.action_sort_date_desc),
-    TITLE_ASC(R.string.action_sort_title_asc);
-
-    fun next(): SongSortMode {
-        val all = entries
-        return all[(ordinal + 1) % all.size]
-    }
-
-    // Безопасный переход к следующему режиму даже для устаревшего/неизвестного значения
-    fun nextSafe(): SongSortMode {
-        val all = entries
-        val index = all.indexOfFirst { it == this }
-        return if (index < 0) Default else all[(index + 1) % all.size]
-    }
-
-    companion object {
-        // По умолчанию музыка идёт от даты добавления (сначала новые)
-        val Default: SongSortMode = DATE_DESC
-
-        // Восстановление сохранённого имени режима после обновлений приложения:
-        // неизвестные старые значения мягко приводятся к допустимым.
-        fun fromNameOr(name: String?): SongSortMode {
-            val found = entries.firstOrNull { it.name == name }
-            if (found != null) return found
-            return when (name) {
-                "DATE_ASC" -> DATE_DESC
-                "TITLE_DESC" -> TITLE_ASC
-                else -> Default
-            }
-        }
-    }
-}
 
 private data class SharyLogoBar(
     val cx: Float,
@@ -488,39 +458,6 @@ fun SharySortModeIcon(
             }
         }
     }
-}
-
-private val sharyTitleCollator = java.text.Collator.getInstance(java.util.Locale.getDefault()).apply {
-    strength = java.text.Collator.PRIMARY
-}
-
-internal fun compareSharySongTitles(first: String, second: String): Int {
-    var left = 0
-    var right = 0
-    while (left < first.length && right < second.length) {
-        val a = first[left]
-        val b = second[right]
-        if (a.isDigit() && b.isDigit()) {
-            var leftEnd = left
-            var rightEnd = right
-            while (leftEnd < first.length && first[leftEnd].isDigit()) leftEnd++
-            while (rightEnd < second.length && second[rightEnd].isDigit()) rightEnd++
-            val leftDigits = first.substring(left, leftEnd).trimStart('0').ifEmpty { "0" }
-            val rightDigits = second.substring(right, rightEnd).trimStart('0').ifEmpty { "0" }
-            val numericCompare = leftDigits.length.compareTo(rightDigits.length).takeIf { it != 0 }
-                ?: leftDigits.compareTo(rightDigits)
-            if (numericCompare != 0) return numericCompare
-            left = leftEnd
-            right = rightEnd
-            continue
-        }
-        if (a.isDigit() != b.isDigit()) return if (a.isDigit()) -1 else 1
-        val charCompare = sharyTitleCollator.compare(a.toString(), b.toString())
-        if (charCompare != 0) return charCompare
-        left++
-        right++
-    }
-    return (first.length - left).compareTo(second.length - right)
 }
 
 private fun DrawScope.drawVerticalArrow(
@@ -1915,8 +1852,13 @@ fun SharyHeartButton(
         label = "heartButtonTint"
     )
 
+    val description = Strings.text(if (isFavorite) R.string.action_favorite_remove else R.string.action_favorite_add)
     Box(
         modifier = modifier
+            .semantics {
+                contentDescription = description
+                role = Role.Button
+            }
             .size(diameter)
             .graphicsLayer {
                 val s = scaleState.value
@@ -1925,7 +1867,10 @@ fun SharyHeartButton(
             }
             .drawBehind {
                 // Серый круг остаётся всегда — меняется только цвет самого сердца
-                drawCircle(color = surfaces.songRowFill)
+                drawCircle(color = surfaces.songRowFill.copy(alpha = .88f))
+                if (!surfaces.isLight) {
+                    drawCircle(Color.Black, radius = size.minDimension / 2f, style = Stroke(width = 3.dp.toPx()))
+                }
                 drawCircle(
                     color = surfaces.songRowBorder,
                     radius = size.minDimension / 2f,

@@ -1,4 +1,4 @@
-package com.example.sharedmusic.design.navigation
+package com.example.sharedmusic.design.bindings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -8,14 +8,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
+import com.example.sharedmusic.R
+import com.example.sharedmusic.localization.Strings
 import com.example.sharedmusic.logic.model.RemotePlaybackCommand
 import com.example.sharedmusic.logic.model.Song
 import com.example.sharedmusic.logic.room.RoomController
+import com.example.sharedmusic.logic.room.playlist.playableSongs
+import com.example.sharedmusic.logic.settings.AppSettingsStore
 import com.example.sharedmusic.logic.viewmodel.MusicViewModel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // Единый мост синхронизации партнёра между локальным плеером (MusicViewModel) и комнатой (RoomController):
 // - публикует Play/Pause/Seek в Firebase для админов;
@@ -72,19 +76,14 @@ fun PartnerPlaybackBridge(
                 if (!connectionManager.canControlPlayback()) return@setOnTrackEnded
 
                 val localSongs = musicViewModel.songs.value
-                val playlist = connectionManager.roomTracks.mapNotNull { track ->
-                    localSongs.firstOrNull {
-                        it.id == track.id ||
-                            it.title.trim().equals(track.title.trim(), ignoreCase = true)
-                    }
-                }
+                val playlist = connectionManager.roomTracks.playableSongs(localSongs)
                 if (playlist.isEmpty()) return@setOnTrackEnded
 
                 when {
                     latestRepeat -> musicViewModel.playSong(ended)
                     latestShuffle && playlist.size > 1 -> {
                         val candidates = playlist.filter { it.id != ended.id }
-                        musicViewModel.playSong(candidates.random())
+                        candidates.randomOrNull()?.let(musicViewModel::playSong)
                     }
                     else -> {
                         val next = musicViewModel.nextSongAfter(ended.id, playlist) ?: return@setOnTrackEnded
@@ -99,7 +98,7 @@ fun PartnerPlaybackBridge(
                     latestRepeat -> musicViewModel.playSong(ended)
                     latestShuffle && playlist.size > 1 -> {
                         val candidates = playlist.filter { it.id != ended.id }
-                        musicViewModel.playSong(candidates.random())
+                        candidates.randomOrNull()?.let(musicViewModel::playSong)
                     }
                     else -> {
                         val next = musicViewModel.nextSongAfter(ended.id, playlist)
@@ -115,21 +114,24 @@ fun PartnerPlaybackBridge(
             // Пользователь выключил синхронизацию: слушаем независимо, команды админа не применяем
             if (!latestSync) return@setPlaybackListener
 
+            val sourceRoom = connectionManager.currentRoomCode ?: return@setPlaybackListener
             latestRemoteCommand.set(command)
 
             val applied = musicViewModel.applyRemotePlayback(command)
             if (!applied) {
                 val trackId = command.trackId
 
-                if (pendingRemoteTracks.add(trackId)) {
+                val pendingKey = "$sourceRoom/$trackId"
+                if (pendingRemoteTracks.add(pendingKey)) {
                     remoteScope.launch {
                         try {
                             if (latestWifiOnly && !AppSettingsStore.isWifiConnected(appContext)) {
-                                latestOnBlocked("Ожидание Wi-Fi для загрузки трека комнаты")
+                                latestOnBlocked(Strings.text(R.string.ui_waiting_for_wi_fi_to_download_the))
                                 return@launch
                             }
 
                             repeat(120) {
+                                if (!latestSync || connectionManager.currentRoomCode != sourceRoom) return@launch
                                 val latest = latestRemoteCommand.get()
                                     ?: return@launch
 
@@ -152,14 +154,15 @@ fun PartnerPlaybackBridge(
 
                                 if (track != null && !connectionManager.isBusy) {
                                     if (latestSafeMp3Only && !AppSettingsStore.isSafeMp3RoomTrackMetadata(track)) {
-                                        latestOnBlocked("Трек пропущен: разрешены только безопасные MP3")
+                                        latestOnBlocked(Strings.text(R.string.ui_track_skipped_only_safe_mp3_files_are))
                                         return@launch
                                     }
 
                                     connectionManager.downloadTrack(track) { file ->
+                                        if (connectionManager.currentRoomCode != sourceRoom) return@downloadTrack
                                         if (latestSafeMp3Only && !AppSettingsStore.isSafeMp3File(file)) {
                                             runCatching { file.delete() }
-                                            latestOnBlocked("Файл отклонён проверкой безопасности MP3")
+                                            latestOnBlocked(Strings.text(R.string.ui_file_rejected_by_the_mp3_safety_check))
                                             return@downloadTrack
                                         }
 
@@ -188,7 +191,7 @@ fun PartnerPlaybackBridge(
                                 delay(250L)
                             }
                         } finally {
-                            pendingRemoteTracks.remove(trackId)
+                            pendingRemoteTracks.remove(pendingKey)
                         }
                     }
                 }

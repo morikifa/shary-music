@@ -1,11 +1,12 @@
-package com.example.sharedmusic.design.navigation
+package com.example.sharedmusic.logic.settings
 
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.provider.OpenableColumns
-import com.example.sharedmusic.design.theme.SharyThemeMode
+import com.example.sharedmusic.R
+import com.example.sharedmusic.localization.Strings
 import com.example.sharedmusic.logic.model.RoomTrack
 import java.io.File
 import java.util.Locale
@@ -14,13 +15,13 @@ private const val SETTINGS_PREFS = "shary_app_settings"
 
 enum class VibeMotionLevel(
     val storageKey: String,
-    val labelRu: String,
+    val labelRes: Int,
     val multiplier: Float
 ) {
-    OFF("off", "Выкл", 0f),
-    CALM("calm", "Спокойная", 0.55f),
-    NORMAL("normal", "Обычная", 1.0f),
-    ENERGETIC("energetic", "Активная", 1.45f);
+    OFF("off", R.string.ui_off_165, 0f),
+    CALM("calm", R.string.ui_calm, 0.55f),
+    NORMAL("normal", R.string.ui_normal, 1.0f),
+    ENERGETIC("energetic", R.string.ui_energetic, 1.45f);
 
     companion object {
         fun fromKey(key: String?): VibeMotionLevel {
@@ -31,16 +32,16 @@ enum class VibeMotionLevel(
 
 enum class EqPreset(
     val storageKey: String,
-    val labelRu: String,
+    val labelRes: Int,
     val gainsDb: List<Float>
 ) {
-    FLAT("flat", "Ровный", listOf(0f, 0f, 0f, 0f, 0f)),
-    BASS("bass", "Бас", listOf(7.5f, 5.0f, 0f, -1.0f, 1.5f)),
-    ROCK("rock", "Рок", listOf(5.5f, 3.0f, -2.0f, 3.5f, 5.5f)),
-    POP("pop", "Поп", listOf(-1.0f, 3.0f, 5.0f, 3.0f, -0.5f)),
-    VOCAL("vocal", "Вокал", listOf(-3.0f, 1.0f, 5.5f, 4.0f, 1.0f)),
-    ELECTRO("electro", "Электро", listOf(6.5f, 3.0f, -1.5f, 2.5f, 6.5f)),
-    CUSTOM("custom", "Свой", listOf(0f, 0f, 0f, 0f, 0f));
+    FLAT("flat", R.string.ui_flat, listOf(0f, 0f, 0f, 0f, 0f)),
+    BASS("bass", R.string.ui_bass, listOf(7.5f, 5.0f, 0f, -1.0f, 1.5f)),
+    ROCK("rock", R.string.ui_rock, listOf(5.5f, 3.0f, -2.0f, 3.5f, 5.5f)),
+    POP("pop", R.string.ui_pop, listOf(-1.0f, 3.0f, 5.0f, 3.0f, -0.5f)),
+    VOCAL("vocal", R.string.ui_vocals, listOf(-3.0f, 1.0f, 5.5f, 4.0f, 1.0f)),
+    ELECTRO("electro", R.string.ui_electronic, listOf(6.5f, 3.0f, -1.5f, 2.5f, 6.5f)),
+    CUSTOM("custom", R.string.ui_custom, listOf(0f, 0f, 0f, 0f, 0f));
 
     companion object {
         fun fromKey(key: String?): EqPreset {
@@ -49,9 +50,10 @@ enum class EqPreset(
     }
 }
 
-val EQ_BAND_LABELS = listOf("60 Гц", "230 Гц", "910 Гц", "3.6 кГц", "14 кГц")
+val EQ_BAND_LABELS get() = listOf(Strings.text(R.string.ui_60_hz), Strings.text(R.string.ui_230_hz), Strings.text(R.string.ui_910_hz), Strings.text(R.string.ui_3_6_khz), Strings.text(R.string.ui_14_khz))
 
 data class AppSettingsState(
+    val language: String = "ru",
     val themeMode: SharyThemeMode = SharyThemeMode.GRAY,
     val wifiOnlyTransfers: Boolean = false,
     val onlySafeMp3Files: Boolean = false,
@@ -104,6 +106,7 @@ object AppSettingsStore {
         val sleepTimer = prefs.getInt("sleep_timer_minutes", 0).coerceIn(0, 120)
 
         return AppSettingsState(
+            language = if (prefs.getString("language", "ru") == "en") "en" else "ru",
             themeMode = theme,
             wifiOnlyTransfers = wifiOnly,
             onlySafeMp3Files = safeMp3,
@@ -127,6 +130,7 @@ object AppSettingsStore {
             String.format(Locale.US, "%.1f", it.coerceIn(-15f, 15f))
         }
         prefs.edit()
+            .putString("language", state.language)
             .putString("theme_mode", state.themeMode.storageKey)
             .putBoolean("wifi_only_transfers", state.wifiOnlyTransfers)
             .putBoolean("only_safe_mp3", state.onlySafeMp3Files)
