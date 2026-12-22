@@ -2,6 +2,10 @@ package com.example.sharedmusic.design.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,7 +24,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -134,113 +137,84 @@ fun SharySettingsContent(
 
         // 2. РАБОТАЮЩИЙ ЭКВАЛАЙЗЕР И АУДИОЭФФЕКТЫ
         SettingsSectionCard(title = Strings.text(R.string.ui_equalizer_and_sound_booster)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            SettingsToggleRow(
+                icon = { SharyEqualizerSlidersIcon(surfaces.textPrimary, Modifier.size(20.dp)) },
+                title = Strings.text(R.string.ui_system_equalizer),
+                subtitle = if (settings.equalizerEnabled) {
+                    Strings.text(R.string.ui_active_preset, Strings.text(settings.eqPreset.labelRes))
+                } else {
+                    Strings.text(R.string.ui_off_original_sound)
+                },
+                checked = settings.equalizerEnabled,
+                onCheckedChange = { onUpdateSettings(settings.copy(equalizerEnabled = it)) }
+            )
+
+            // Each preset sets all five bands. One scroll container keeps both rows in sync.
+            Column(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .width(476.dp).padding(start = 3.dp, end = 8.dp, top = 3.dp, bottom = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    val visiblePresets = remember {
+                        listOf(
+                            EqPreset.FLAT,
+                            EqPreset.BASS,
+                            EqPreset.ROCK,
+                            EqPreset.POP,
+                            EqPreset.VOCAL,
+                            EqPreset.ELECTRO
+                        )
+                    }
+                    visiblePresets.forEach { preset ->
+                        val selected = settings.eqPreset == preset
+                        CompactOptionChip(
+                            label = Strings.text(preset.labelRes),
+                            modifier = Modifier.weight(1f),
+                            selected = selected,
+                            onClick = {
+                                onUpdateSettings(
+                                    settings.copy(
+                                        equalizerEnabled = true,
+                                        eqPreset = preset,
+                                        eqBandLevelsDb = preset.gainsDb
+                                    )
+                                )
+                            }
+                        )
+                    }
+                }
+
+                // 5 вертикальных ползунков частот (-15 дБ .. +15 дБ)
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SharyEqualizerSlidersIcon(
-                        tint = surfaces.textPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = Strings.text(R.string.ui_system_equalizer),
-                            color = surfaces.textPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = if (settings.equalizerEnabled) {
-                                Strings.text(R.string.ui_active_preset, Strings.text(settings.eqPreset.labelRes))
-                            } else {
-                                Strings.text(R.string.ui_off_original_sound)
-                            },
-                            color = surfaces.textSecondary,
-                            fontSize = 11.sp
+                    val labels = EQ_BAND_LABELS
+                    for (bandIndex in labels.indices) {
+                        val gainDb = settings.eqBandLevelsDb.getOrElse(bandIndex) { 0f }
+                        val freqLabel = labels[bandIndex]
+
+                        EqualizerVerticalBandSlider(
+                            modifier = Modifier.weight(1f),
+                            frequencyLabel = freqLabel,
+                            gainDb = gainDb,
+                            enabled = settings.equalizerEnabled,
+                            onGainChange = { newDb ->
+                                val updatedBands = settings.eqBandLevelsDb.toMutableList()
+                                while (updatedBands.size < 5) updatedBands.add(0f)
+                                updatedBands[bandIndex] = newDb
+                                onUpdateSettings(
+                                    settings.copy(
+                                        equalizerEnabled = true,
+                                        eqPreset = EqPreset.CUSTOM,
+                                        eqBandLevelsDb = updatedBands
+                                    )
+                                )
+                            }
                         )
                     }
-                }
-
-                MonochromeSwitch(
-                    checked = settings.equalizerEnabled,
-                    onCheckedChange = { enabled ->
-                        onUpdateSettings(settings.copy(equalizerEnabled = enabled))
-                    }
-                )
-            }
-
-            // Горизонтальная лента пресетов эквалайзера
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                val visiblePresets = remember {
-                    listOf(
-                        EqPreset.FLAT,
-                        EqPreset.BASS,
-                        EqPreset.ROCK,
-                        EqPreset.POP,
-                        EqPreset.VOCAL,
-                        EqPreset.ELECTRO
-                    )
-                }
-                visiblePresets.forEach { preset ->
-                    val selected = settings.eqPreset == preset
-                    CompactOptionChip(
-                        label = Strings.text(preset.labelRes),
-                        selected = selected,
-                        onClick = {
-                            onUpdateSettings(
-                                settings.copy(
-                                    equalizerEnabled = true,
-                                    eqPreset = preset,
-                                    eqBandLevelsDb = preset.gainsDb
-                                )
-                            )
-                        }
-                    )
-                }
-            }
-
-            // 5 вертикальных ползунков частот (-15 дБ .. +15 дБ)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(vertical = 6.dp, horizontal = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                for (bandIndex in 0 until 5) {
-                    val gainDb = settings.eqBandLevelsDb.getOrElse(bandIndex) { 0f }
-                    val freqLabel = EQ_BAND_LABELS[bandIndex]
-
-                    EqualizerVerticalBandSlider(
-                        modifier = Modifier.width(60.dp),
-                        frequencyLabel = freqLabel,
-                        gainDb = gainDb,
-                        enabled = settings.equalizerEnabled,
-                        onGainChange = { newDb ->
-                            val updatedBands = settings.eqBandLevelsDb.toMutableList()
-                            while (updatedBands.size < 5) updatedBands.add(0f)
-                            updatedBands[bandIndex] = newDb
-                            onUpdateSettings(
-                                settings.copy(
-                                    equalizerEnabled = true,
-                                    eqPreset = EqPreset.CUSTOM,
-                                    eqBandLevelsDb = updatedBands
-                                )
-                            )
-                        }
-                    )
                 }
             }
 
@@ -306,11 +280,7 @@ fun SharySettingsContent(
             SettingsDivider()
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -328,7 +298,7 @@ fun SharySettingsContent(
                     }
 
                     Text(
-                        modifier = Modifier.weight(1f).songMarquee(),
+                        modifier = Modifier.fillMaxWidth().padding(start = 26.dp).songMarquee(),
                         maxLines = 1,
                         text = when {
                             sleepTimerRemainingSec > 0 -> {
@@ -524,7 +494,7 @@ private fun SettingsToggleRow(
                     textColor = surfaces.textPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
-                    modifier = Modifier.fillMaxWidth().height(19.dp)
+                    modifier = Modifier.fillMaxWidth()
                 )
                 Text(
                     text = subtitle,
@@ -545,20 +515,26 @@ private fun SettingsToggleRow(
 }
 
 @Composable
-private fun MonochromeSwitch(
+internal fun MonochromeSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
     val surfaces = SharyThemeTokens.surfaces
     val trackColor by animateColorAsState(
         targetValue = if (checked) surfaces.playerAccent else surfaces.fieldFill,
-        animationSpec = tween(140),
+        animationSpec = tween(180),
         label = "monoSwitchTrack"
     )
-    val thumbColor = if (checked) surfaces.onAccent else surfaces.textSecondary
+    val thumbColor by animateColorAsState(
+        if (checked) surfaces.onAccent else surfaces.textSecondary, tween(180), label = "switchThumb"
+    )
+    val thumbOffset by animateDpAsState(
+        if (checked) 14.dp else 0.dp, tween(180), label = "switchOffset"
+    )
 
     Box(
         modifier = Modifier
+            .padding(end = 7.dp)
             .width(38.dp)
             .height(24.dp)
             .comicShadow(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
@@ -568,12 +544,13 @@ private fun MonochromeSwitch(
                 color = if (checked) surfaces.textPrimary.copy(alpha = 0.28f) else surfaces.fieldBorder,
                 shape = RoundedCornerShape(18.dp)
             )
-            .clickable { onCheckedChange(!checked) }
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
             .padding(horizontal = 3.dp),
-        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
+        contentAlignment = Alignment.CenterStart
     ) {
         Box(
             modifier = Modifier
+                .offset(x = thumbOffset)
                 .size(18.dp)
                 .clip(CircleShape)
                 .background(thumbColor)
@@ -635,7 +612,7 @@ private fun EqualizerVerticalBandSlider(
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier.widthIn(max = 52.dp)
+        modifier = modifier
     ) {
         Text(modifier = Modifier.songMarquee(),
             text = Strings.text(R.string.ui_db, dbText),
