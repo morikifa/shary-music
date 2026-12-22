@@ -97,9 +97,14 @@ class PlaybackRegressionTest {
             compose.runOnIdle { assertEquals(songs[1], current) }
             tap(R.string.action_previous)
             compose.runOnIdle { assertEquals(songs.first(), current) }
-            compose.onAllNodesWithContentDescription(Strings.text(R.string.action_shuffle))
-                .assertCountEquals(2)[0].performClick()
-            compose.runOnIdle { assertTrue(shuffle) }
+            val shuffleButton = hasContentDescription(Strings.text(R.string.action_shuffle))
+            val insideCard = hasAnyAncestor(hasScrollAction())
+            compose.onNode(shuffleButton and insideCard)
+                .performScrollTo().assertIsDisplayed().performTouchInput { click(center) }
+            compose.runOnIdle { assertTrue("Shuffle from the search card", shuffle) }
+            compose.onNode(shuffleButton and !insideCard)
+                .assertIsSelected().performTouchInput { click(center) }
+            compose.runOnIdle { assertFalse("Shuffle from the bottom bar", shuffle) }
             compose.onNodeWithContentDescription(Strings.text(R.string.action_add_songs)).assertExists()
             compose.onNodeWithContentDescription(Strings.text(R.string.ui_remove_song_from_my_library)).assertExists()
         } finally {
