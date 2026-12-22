@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.core.view.WindowCompat
+import com.example.sharedmusic.logic.settings.SharyThemeMode
 
 // Цветовая схема Material 3 для тёмной «чёрной бумаги»
 private val SharyDarkColorScheme = darkColorScheme(
@@ -79,7 +80,11 @@ fun SharyTheme(
 
     val view = LocalView.current
     val isPreview = LocalInspectionMode.current
-    if (!isPreview) {
+    if (isPreview) {
+        androidx.compose.runtime.remember(view) {
+            com.example.sharedmusic.localization.Strings.select(view.context, "ru")
+        }
+    } else {
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
             val controller = WindowCompat.getInsetsController(window, view)

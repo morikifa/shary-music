@@ -1,4 +1,4 @@
-package com.example.sharedmusic.design.navigation
+package com.example.sharedmusic.logic.profile
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -8,12 +8,12 @@ import android.util.Base64
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val PROFILE_PREFS = "shary_user_profile"
 private const val KEY_DISPLAY_NAME = "display_name"

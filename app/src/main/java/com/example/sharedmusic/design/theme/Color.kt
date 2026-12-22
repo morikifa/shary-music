@@ -21,7 +21,7 @@ val SharyGraphiteDeep = Color(0xFF8D8B85) // глубокая серая тен�
 val SharyInkMuted = Color(0xFF62615D)    // вторичный текст
 val SharyCharcoal = Color(0xFF353431)    // графит
 val SharyInk = Color(0xFF171715)         // основные чернила
-val SharyContour = Color(0xFF080808)     // жирный контур и жёсткая тень
+val SharyContour = Color(0xFF000000)     // жирный контур и жёсткая тень
 
 // Совместимость с прежними именами (внешние ссылки не ломаются)
 val SharyMilk = SharyPaper
@@ -32,18 +32,6 @@ enum class SharyColorPreset {
 }
 
 // Три режима темы: Тёмная (чёрная бумага), Серая (графит), Светлая (молоко)
-enum class SharyThemeMode(val storageKey: String, val titleRu: String) {
-    DARK("dark", "Тёмная"),
-    GRAY("gray", "Серая"),
-    LIGHT("light", "Светлая");
-
-    companion object {
-        fun fromKey(key: String?): SharyThemeMode {
-            return entries.firstOrNull { it.storageKey == key } ?: GRAY
-        }
-    }
-}
-
 // Набор цветов комикс-интерфейса: панели, карточки, контуры, плеер, комнаты
 @Immutable
 data class SharySurfacePalette(
@@ -98,8 +86,6 @@ data class SharySurfacePalette(
     val comicShadow: Color = SharyContour
 )
 
-// 1. ТЁМНАЯ тема — «чёрная бумага»: фон #080808, панели #171715, карточки #353431,
-//    контуры и текст — молочные. Плеер: чёрная пластинка, молочные кнопки и дорожки.
 val TrueDarkMilkBlackSurfacePalette = SharySurfacePalette(
     isLight = false,
     glassCloudAlpha = 0f,
@@ -124,7 +110,7 @@ val TrueDarkMilkBlackSurfacePalette = SharySurfacePalette(
     placeholderLogoPrimary = SharyInkMuted,
     placeholderLogoSecondary = SharyGraphite,
     songRowFill = SharyCharcoal,
-    songRowActiveFill = SharyInkMuted,
+    songRowActiveFill = SharyCharcoal,
     songRowBorder = SharyPaper,
     recentChipFill = SharyCharcoal,
     textPrimary = SharyPaper,
@@ -148,18 +134,16 @@ val TrueDarkMilkBlackSurfacePalette = SharySurfacePalette(
     comicShadow = SharyPaper
 )
 
-// 2. СЕРАЯ тема — «настоящая серая бумага»: фон #B7B5AF, панели #D7D5CF, карточки #EAE8E2,
-//    контуры чёрные. Плеер: средне-серая пластинка #8D8B85, тёмно-угольные кнопки.
 val DarkMilkBlackSurfacePalette = SharySurfacePalette(
     isLight = true,
     glassCloudAlpha = 0f,
-    backgroundBase = SharyGraphite,
-    barFill = SharyLine,
+    backgroundBase = Color(0xFF949494),
+    barFill = Color(0xFFB4B4B4),
     barBorder = SharyContour,
-    middleFill = SharyLine,
+    middleFill = Color(0xFFB4B4B4),
     middleBorder = SharyContour,
     milkShimmerSpot = SharyWhite.copy(alpha = 0.30f),
-    navIconInactive = SharyInkMuted,
+    navIconInactive = Color(0xFF242424),
     navIconSelected = SharyInk,
     navSelectionCircleSelected = SharyPaper,
     navSelectionCirclePressed = SharyGraphite,
@@ -173,16 +157,16 @@ val DarkMilkBlackSurfacePalette = SharySurfacePalette(
     placeholderCoverFill = SharyGraphite,
     placeholderLogoPrimary = SharyGraphiteDeep,
     placeholderLogoSecondary = SharyCharcoal,
-    songRowFill = SharyPaperDim,
-    songRowActiveFill = SharyPaper,
+    songRowFill = Color(0xFFCCCCCC),
+    songRowActiveFill = Color(0xFFCCCCCC),
     songRowBorder = SharyContour,
-    recentChipFill = SharyPaperDim,
+    recentChipFill = Color(0xFFCCCCCC),
     textPrimary = SharyInk,
-    textSecondary = SharyCharcoal,
+    textSecondary = Color(0xFF252525),
     heartActive = SharyInk,
-    dialogFill = SharyPaperDim,
+    dialogFill = Color(0xFFBEBEBE),
     dialogBorder = SharyContour,
-    fieldFill = SharyPaper,
+    fieldFill = Color(0xFFD0D0D0),
     fieldBorder = SharyContour,
     playerAccent = SharyCharcoal,
     onAccent = SharyPaper,
@@ -198,18 +182,16 @@ val DarkMilkBlackSurfacePalette = SharySurfacePalette(
     comicShadow = SharyContour
 )
 
-// 3. СВЕТЛАЯ тема — «молочная бумага»: фон #F5F2EA, панели #FAF9F5, карточки #FFFFFF,
-//    жирные чёрные контуры #080808. Плеер: белая пластинка, чернильные кнопки.
 val LightMilkBlackSurfacePalette = SharySurfacePalette(
     isLight = true,
     glassCloudAlpha = 0f,
-    backgroundBase = SharyPaper,
-    barFill = SharyPaperSoft,
+    backgroundBase = SharyWhite,
+    barFill = SharyWhite,
     barBorder = SharyContour,
-    middleFill = SharyPaperSoft,
+    middleFill = SharyWhite,
     middleBorder = SharyContour,
     milkShimmerSpot = SharyWhite.copy(alpha = 0.40f),
-    navIconInactive = SharyGraphiteDeep,
+    navIconInactive = SharyInk,
     navIconSelected = SharyInk,
     navSelectionCircleSelected = SharyWhite,
     navSelectionCirclePressed = SharyPaperDim,
@@ -224,13 +206,13 @@ val LightMilkBlackSurfacePalette = SharySurfacePalette(
     placeholderLogoPrimary = SharyGraphite,
     placeholderLogoSecondary = SharyInkMuted,
     songRowFill = SharyWhite,
-    songRowActiveFill = SharyPaperDim,
+    songRowActiveFill = SharyWhite,
     songRowBorder = SharyContour,
     recentChipFill = SharyWhite,
     textPrimary = SharyInk,
     textSecondary = SharyInkMuted,
     heartActive = SharyInk,
-    dialogFill = SharyPaperSoft,
+    dialogFill = SharyWhite,
     dialogBorder = SharyContour,
     fieldFill = SharyWhite,
     fieldBorder = SharyContour,

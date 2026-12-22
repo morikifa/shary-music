@@ -11,6 +11,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.example.sharedmusic.R
+import com.example.sharedmusic.localization.Strings
 import com.example.sharedmusic.logic.core.FirebaseConfig
 import com.example.sharedmusic.logic.model.RemotePlaybackCommand
 import com.example.sharedmusic.logic.model.RoomDevice
@@ -31,7 +33,6 @@ import com.google.firebase.database.ServerValue
 import com.google.firebase.database.ValueEventListener
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Locale
 import java.util.UUID
@@ -64,7 +65,7 @@ class RoomController(context: Context) {
         internal set
 
     var statusMessage by mutableStateOf(
-        "Создайте комнату или войдите по коду."
+        Strings.text(R.string.ui_create_a_room_or_join_with_a)
     )
         internal set
 
@@ -158,7 +159,7 @@ class RoomController(context: Context) {
         val capacity = maxCapacity.coerceIn(MIN_CAPACITY, MAX_CAPACITY)
 
         isBusy = true
-        statusMessage = "Создание комнаты (до $capacity чел.)..."
+        statusMessage = Strings.text(R.string.ui_creating_room_for_up_to_people, capacity)
 
         ensureSignedIn { uid ->
             findAvailableRoom(
@@ -181,12 +182,12 @@ class RoomController(context: Context) {
             code.any { it !in FirebaseConfig.ROOM_CHARACTERS }
         ) {
             statusMessage =
-                "Введите корректный код из ${FirebaseConfig.ROOM_CODE_LENGTH} символов."
+                Strings.text(R.string.ui_enter_a_valid_character_code, FirebaseConfig.ROOM_CODE_LENGTH)
             return
         }
 
         isBusy = true
-        statusMessage = "Подключение к комнате $code..."
+        statusMessage = Strings.text(R.string.ui_joining_room, code)
 
         ensureSignedIn { uid ->
             database.child("rooms")
@@ -195,7 +196,7 @@ class RoomController(context: Context) {
                 .addOnSuccessListener { snapshot ->
                     if (!snapshot.exists()) {
                         isBusy = false
-                        statusMessage = "Комната $code не найдена."
+                        statusMessage = Strings.text(R.string.ui_room_not_found, code)
                         return@addOnSuccessListener
                     }
 
@@ -212,7 +213,7 @@ class RoomController(context: Context) {
                         val given = hashPassword(password)
                         if (given != storedHash) {
                             isBusy = false
-                            statusMessage = "Неверный пароль комнаты."
+                            statusMessage = Strings.text(R.string.ui_incorrect_room_password)
                             return@addOnSuccessListener
                         }
                     }
@@ -226,7 +227,7 @@ class RoomController(context: Context) {
                     ) {
                         isBusy = false
                         statusMessage =
-                            "Комната $code заполнена ($deviceCount/$capacity)."
+                            Strings.text(R.string.ui_room_is_full, code, deviceCount, capacity)
                         return@addOnSuccessListener
                     }
 
@@ -249,7 +250,7 @@ class RoomController(context: Context) {
                 .addOnFailureListener { error ->
                     isBusy = false
                     statusMessage =
-                        "Ошибка входа: ${error.message}"
+                        Strings.text(R.string.ui_could_not_join, error.message)
                 }
         }
     }
@@ -266,10 +267,7 @@ class RoomController(context: Context) {
 
     fun canShareMusic(): Boolean {
         if (currentRoomCode == null) return false
-        return when (permissionMode) {
-            RoomPermissionMode.OPEN -> true
-            RoomPermissionMode.ADMIN_ONLY -> myRole.canModerate() || participantsCanUploadSongs
-        }
+        return myRole.canUpload(participantsCanUploadSongs)
     }
 
     fun canManageRoles(): Boolean {
@@ -310,7 +308,7 @@ class RoomController(context: Context) {
         val roomCode = currentRoomCode ?: return
 
         if (!canControlPlayback()) {
-            statusMessage = "Нет прав на управление музыкой (только админы)."
+            statusMessage = Strings.text(R.string.ui_only_admins_can_control_playback)
             return
         }
 
@@ -373,7 +371,7 @@ class RoomController(context: Context) {
             .addOnFailureListener { error ->
                 mainHandler.post {
                     statusMessage =
-                        "Не удалось синхронизировать плеер: " +
+                        Strings.text(R.string.ui_could_not_sync_player) +
                                 error.message
                 }
             }
@@ -421,7 +419,7 @@ class RoomController(context: Context) {
             }
         }
 
-        statusMessage = "Вы вышли из комнаты."
+        statusMessage = Strings.text(R.string.ui_you_left_the_room)
     }
 
     fun promoteToModerator(targetUid: String) = roles.promoteToModerator(targetUid)
@@ -465,7 +463,7 @@ class RoomController(context: Context) {
 
                 if (uid == null) {
                     isBusy = false
-                    statusMessage = "Firebase не вернул ID пользователя."
+                    statusMessage = Strings.text(R.string.ui_firebase_did_not_return_a_user_id)
                 } else {
                     onReady(uid)
                 }
@@ -473,7 +471,7 @@ class RoomController(context: Context) {
             .addOnFailureListener { error ->
                 isBusy = false
                 statusMessage =
-                    "Ошибка авторизации: ${error.message}"
+                    Strings.text(R.string.ui_sign_in_failed, error.message)
             }
     }
 
@@ -486,7 +484,7 @@ class RoomController(context: Context) {
     ) {
         if (attemptsLeft <= 0) {
             isBusy = false
-            statusMessage = "Не удалось создать свободную комнату."
+            statusMessage = Strings.text(R.string.ui_could_not_find_an_available_room_code)
             return
         }
 
@@ -537,13 +535,13 @@ class RoomController(context: Context) {
                     .addOnFailureListener { error ->
                         isBusy = false
                         statusMessage =
-                            "Ошибка создания комнаты: ${error.message}"
+                            Strings.text(R.string.ui_could_not_create_room, error.message)
                     }
             }
             .addOnFailureListener { error ->
                 isBusy = false
                 statusMessage =
-                    "Ошибка Firebase: ${error.message}"
+                    Strings.text(R.string.ui_firebase_error, error.message)
             }
     }
 
@@ -598,10 +596,12 @@ class RoomController(context: Context) {
                             this.adminUid = adminUidValue
                             this.roomHasPassword = hasPassword
                             isBusy = false
-                            statusMessage =
-                                "Вы подключены к комнате $code " +
-                                        "(${finalRole.name}, " +
-                                        "вместимость $maxCapacity)."
+                            val roleLabel = when (finalRole) {
+                                RoomRole.ADMIN -> R.string.ui_host_69
+                                RoomRole.MODERATOR -> R.string.ui_moderator_53
+                                RoomRole.MEMBER -> R.string.ui_member
+                            }
+                            statusMessage = Strings.text(R.string.ui_connected_to_room, code, Strings.text(roleLabel))
                             observeRoom(code)
                             worker.execute {
                                 try {
@@ -613,18 +613,18 @@ class RoomController(context: Context) {
                         .addOnFailureListener { error ->
                             isBusy = false
                             statusMessage =
-                                "Не удалось подключить устройство: " +
+                                Strings.text(R.string.ui_could_not_connect_device) +
                                         error.message
                         }
                 }
                 .addOnFailureListener { error ->
                     isBusy = false
                     statusMessage =
-                        "Ошибка настройки соединения: ${error.message}"
+                        Strings.text(R.string.ui_connection_setup_failed, error.message)
                 }
         }.addOnFailureListener { error ->
             isBusy = false
-            statusMessage = "Ошибка чтения устройства: ${error.message}"
+            statusMessage = Strings.text(R.string.ui_could_not_read_device, error.message)
         }
     }
 
@@ -639,6 +639,7 @@ class RoomController(context: Context) {
 
         devicesListener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
+                if (code != currentRoomCode) return
                 connectedDevices.clear()
                 val myUid = auth.currentUser?.uid
                 var seenAdmin = false
@@ -648,7 +649,7 @@ class RoomController(context: Context) {
 
                     val name = child.child("name")
                         .getValue(String::class.java)
-                        ?: "Устройство"
+                        ?: Strings.text(R.string.ui_device)
 
                     val role = RoomRole.fromString(
                         child.child("role").getValue(String::class.java)
@@ -656,7 +657,6 @@ class RoomController(context: Context) {
 
                     if (role == RoomRole.ADMIN) {
                         seenAdmin = true
-                        adminUid = id
                     }
 
                     if (id == myUid) {
@@ -680,7 +680,7 @@ class RoomController(context: Context) {
 
             override fun onCancelled(error: DatabaseError) {
                 statusMessage =
-                    "Ошибка получения устройств: ${error.message}"
+                    Strings.text(R.string.ui_could_not_load_devices, error.message)
             }
         }
 
@@ -735,11 +735,13 @@ class RoomController(context: Context) {
                             addedBy = addedBy,
                             fileName = fileName,
                             transferId = transferId,
+                            addedAt = (child.child("addedAt").value as? Number)?.toLong() ?: 0L,
                             objectPath = objectPath
                         )
                     )
                 }
 
+                if (code != currentRoomCode) return
                 roomTracks.clear()
                 loaded.sortedBy { it.first }.forEach {
                     roomTracks.add(it.second)
@@ -748,13 +750,13 @@ class RoomController(context: Context) {
 
             override fun onCancelled(error: DatabaseError) {
                 statusMessage =
-                    "Ошибка получения песен: ${error.message}"
+                    Strings.text(R.string.ui_could_not_load_songs, error.message)
             }
         }
 
         playbackStateListener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
-                if (!snapshot.exists()) return
+                if (currentRoomCode != code || !snapshot.exists()) return
 
                 val trackId = snapshot.child("trackId")
                     .getValue(String::class.java)
@@ -815,13 +817,14 @@ class RoomController(context: Context) {
 
             override fun onCancelled(error: DatabaseError) {
                 statusMessage =
-                    "Ошибка синхронизации плеера: ${error.message}"
+                    Strings.text(R.string.ui_player_sync_failed, error.message)
             }
         }
 
         // Следим за info (режим прав, adminUid)
-        roomReference.child("info")
-            .addValueEventListener(object : ValueEventListener {
+        val info = roomReference.child("info")
+        infoReference = info
+        infoListener = info.addValueEventListener(object : ValueEventListener {
                 override fun onDataChange(snapshot: DataSnapshot) {
                     if (currentRoomCode != code) return
 
@@ -856,7 +859,13 @@ class RoomController(context: Context) {
         )
     }
 
+    private var infoReference: com.google.firebase.database.DatabaseReference? = null
+    private var infoListener: ValueEventListener? = null
+
     internal fun removeRoomListeners() {
+        infoListener?.let { infoReference?.removeEventListener(it) }
+        infoReference = null
+        infoListener = null
         devicesListener?.let {
             devicesReference?.removeEventListener(it)
         }
@@ -897,7 +906,7 @@ class RoomController(context: Context) {
         try {
             val input = appContext.contentResolver
                 .openInputStream(song.uri)
-                ?: throw IOException("Не удалось открыть музыкальный файл")
+                ?: throw IOException(Strings.text(R.string.ui_could_not_open_audio_file))
 
             input.use { source ->
                 temporaryFile.outputStream().use { output ->
@@ -906,7 +915,7 @@ class RoomController(context: Context) {
             }
 
             if (temporaryFile.length() == 0L) {
-                throw IOException("Исходный музыкальный файл пуст")
+                throw IOException(Strings.text(R.string.ui_source_audio_file_is_empty))
             }
 
             return Pair(temporaryFile, safeName)

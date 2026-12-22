@@ -1,20 +1,22 @@
 package com.example.sharedmusic.logic.transfer
 
 import android.net.Uri
+import com.example.sharedmusic.R
+import com.example.sharedmusic.localization.Strings
 import com.example.sharedmusic.logic.transfer.UploadResult
-import okhttp3.MediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody
-import okhttp3.MediaType.Companion.toMediaType
-import okio.Buffer
-import okio.source
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.URLConnection
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okio.Buffer
+import okio.source
 
 class SupabaseStorage {
 
@@ -51,16 +53,16 @@ class SupabaseStorage {
         checkConfiguration()
 
         if (!file.exists() || !file.isFile) {
-            throw IOException("Файл не найден: ${file.absolutePath}")
+            throw IOException(Strings.text(R.string.ui_file_not_found, file.absolutePath))
         }
 
         if (file.length() == 0L) {
-            throw IOException("Нельзя загрузить пустой файл")
+            throw IOException(Strings.text(R.string.ui_cannot_upload_an_empty_file))
         }
 
         if (file.length() > MAX_FILE_BYTES) {
             throw IOException(
-                "Размер файла превышает бесплатный лимит 50 МБ"
+                Strings.text(R.string.ui_file_exceeds_the_50_mb_free_plan)
             )
         }
 
@@ -134,19 +136,19 @@ class SupabaseStorage {
                 .startsWith(expectedPath)
         ) {
             throw IOException(
-                "Недопустимая ссылка на музыкальный файл"
+                Strings.text(R.string.ui_invalid_music_file_url)
             )
         }
 
         val parent = destinationFile.parentFile
-            ?: throw IOException("Не определена папка для файла")
+            ?: throw IOException(Strings.text(R.string.ui_file_folder_is_not_set))
 
         if (!parent.exists() && !parent.mkdirs()) {
-            throw IOException("Не удалось создать папку для музыки")
+            throw IOException(Strings.text(R.string.ui_could_not_create_music_folder))
         }
 
         if (destinationFile.exists()) {
-            throw IOException("Файл с таким именем уже существует")
+            throw IOException(Strings.text(R.string.ui_a_file_with_this_name_already_exists))
         }
 
         val temporaryFile = File(
@@ -163,7 +165,7 @@ class SupabaseStorage {
         try {
             client.newCall(request).execute().use { response ->
                 val body = response.body
-                    ?: throw IOException("Сервер вернул пустой ответ")
+                    ?: throw IOException(Strings.text(R.string.ui_the_server_returned_an_empty_response))
 
                 if (!response.isSuccessful) {
                     throw IOException(
@@ -186,7 +188,7 @@ class SupabaseStorage {
                     )
                 ) {
                     throw IOException(
-                        "Вместо аудиофайла сервер вернул ошибку"
+                        Strings.text(R.string.ui_the_server_returned_an_error_instead_of)
                     )
                 }
 
@@ -217,7 +219,7 @@ class SupabaseStorage {
                 !temporaryFile.exists() ||
                 temporaryFile.length() == 0L
             ) {
-                throw IOException("Скачанный файл пуст")
+                throw IOException(Strings.text(R.string.ui_the_downloaded_file_is_empty))
             }
 
             if (!temporaryFile.renameTo(destinationFile)) {
@@ -246,7 +248,7 @@ class SupabaseStorage {
             SUPABASE_PUBLISHABLE_KEY.isBlank()
         ) {
             throw IOException(
-                "Укажи Project URL и Publishable key в SupabaseStorage.kt"
+                Strings.text(R.string.ui_set_the_project_url_and_publishable_key)
             )
         }
     }

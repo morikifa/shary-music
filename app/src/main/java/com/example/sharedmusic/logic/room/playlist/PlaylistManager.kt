@@ -1,18 +1,13 @@
 package com.example.sharedmusic.logic.room.playlist
 
-import com.example.sharedmusic.logic.room.RoomController
-
-import android.os.Handler
+import com.example.sharedmusic.R
+import com.example.sharedmusic.localization.Strings
 import com.example.sharedmusic.logic.model.RoomTrack
 import com.example.sharedmusic.logic.model.Song
-import com.example.sharedmusic.logic.transfer.SupabaseStorage
-import com.example.sharedmusic.logic.transfer.TransferApi
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.database.DatabaseReference
+import com.example.sharedmusic.logic.room.RoomController
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.ExecutorService
 
 // Загрузка и скачивание треков комнаты через Supabase + Firebase tracks
 class PlaylistManager(
@@ -23,12 +18,12 @@ class PlaylistManager(
         val uid = room.auth.currentUser?.uid
 
         if (roomCode == null || uid == null) {
-            room.statusMessage = "Сначала войдите в комнату."
+            room.statusMessage = Strings.text(R.string.ui_join_a_room_first)
             return
         }
 
         if (!room.canShareMusic()) {
-            room.statusMessage = "Нет прав на отправку музыки (только админы)."
+            room.statusMessage = Strings.text(R.string.ui_only_admins_can_upload_music)
             return
         }
 
@@ -36,8 +31,8 @@ class PlaylistManager(
 
         room.isBusy = true
         room.progress = 0f
-        room.progressText = "Подготовка файла..."
-        room.statusMessage = "Отправка песни..."
+        room.progressText = Strings.text(R.string.ui_preparing_file)
+        room.statusMessage = Strings.text(R.string.ui_sending_song)
 
         // Список uid слушателей на момент отправки (без отправителя)
         val recipientUids = room.connectedDevices
@@ -53,18 +48,19 @@ class PlaylistManager(
                 temporaryFile = prepared.first
                 val fileName = prepared.second
 
+                check(room.currentRoomCode == roomCode && room.canShareMusic()) { Strings.text(R.string.ui_you_cannot_upload_songs) }
                 val uploadResult = room.storage.upload(
                     file = temporaryFile,
                     remoteFileName = fileName
                 ) { uploaded, total ->
-                    room.reportProgress("Загрузка", uploaded, total)
+                    room.reportProgress(Strings.text(R.string.ui_uploading), uploaded, total)
                 }
 
                 // Регистрируем передачу на сервере (для автоудаления)
                 var transferId = ""
                 try {
                     room.mainHandler.post {
-                        room.progressText = "Регистрация передачи..."
+                        room.progressText = Strings.text(R.string.ui_registering_transfer)
                     }
                     val reg = room.transferApi.register(
                         roomCode = roomCode,
@@ -82,8 +78,8 @@ class PlaylistManager(
                     // cleanup по таймауту подстрахует, если register упал.
                     room.mainHandler.post {
                         room.statusMessage =
-                            "Файл загружен, но учёт передачи: " +
-                                    (e.message ?: "ошибка")
+                            Strings.text(R.string.ui_file_uploaded_transfer_registration_failed) +
+                                    (e.message ?: Strings.text(R.string.ui_error))
                     }
                 }
 
@@ -99,6 +95,7 @@ class PlaylistManager(
                     "order" to room.roomTracks.size
                 )
 
+                check(room.currentRoomCode == roomCode && room.canShareMusic()) { Strings.text(R.string.ui_you_cannot_upload_songs) }
                 room.database.child("rooms")
                     .child(roomCode)
                     .child("tracks")
@@ -109,25 +106,25 @@ class PlaylistManager(
                         room.progress = 1f
                         room.progressText = ""
                         val extra = if (recipientUids.isEmpty()) {
-                            " (получателей пока нет — файл удалится через 10 мин)"
+                            Strings.text(R.string.ui_no_recipients_yet_file_expires_in_10)
                         } else {
-                            " → ${recipientUids.size} слушател(ей)"
+                            Strings.text(R.string.ui_listeners, recipientUids.size)
                         }
-                        room.statusMessage = "Песня отправлена$extra."
+                        room.statusMessage = Strings.text(R.string.ui_song_sent, extra)
                     }
                     .addOnFailureListener { error ->
                         room.isBusy = false
                         room.progressText = ""
                         room.statusMessage =
-                            "Не удалось сохранить песню: ${error.message}"
+                            Strings.text(R.string.ui_could_not_save_song, error.message)
                     }
             } catch (e: Exception) {
                 room.mainHandler.post {
                     room.isBusy = false
                     room.progressText = ""
                     room.statusMessage =
-                        "Ошибка отправки: " +
-                                (e.message ?: "неизвестная ошибка")
+                        Strings.text(R.string.ui_upload_failed) +
+                                (e.message ?: Strings.text(R.string.ui_unknown_error))
                 }
             } finally {
                 temporaryFile?.delete()
@@ -141,31 +138,31 @@ class PlaylistManager(
         onFinished: ((Boolean, String) -> Unit)? = null
     ) {
         if (songs.isEmpty()) {
-            onFinished?.invoke(true, "Нечего отправлять.")
+            onFinished?.invoke(true, Strings.text(R.string.ui_nothing_to_send))
             return
         }
         if (!room.canShareMusic()) {
-            val msg = "Нет прав на отправку музыки (только админы)."
+            val msg = Strings.text(R.string.ui_only_admins_can_upload_music)
             room.statusMessage = msg
             onFinished?.invoke(false, msg)
             return
         }
         if (room.isBusy) {
-            onFinished?.invoke(false, "Идёт другая операция.")
+            onFinished?.invoke(false, Strings.text(R.string.ui_another_operation_is_in_progress))
             return
         }
 
         val roomCode = room.currentRoomCode
         val uid = room.auth.currentUser?.uid
         if (roomCode == null || uid == null) {
-            val msg = "Сначала войдите в комнату."
+            val msg = Strings.text(R.string.ui_join_a_room_first)
             room.statusMessage = msg
             onFinished?.invoke(false, msg)
             return
         }
 
         room.isBusy = true
-        room.statusMessage = "Отправка ${songs.size} песен..."
+        room.statusMessage = Strings.text(R.string.ui_sending_songs, songs.size)
 
         room.worker.execute {
             var successCount = 0
@@ -177,20 +174,21 @@ class PlaylistManager(
                 try {
                     room.mainHandler.post {
                         room.progress = 0f
-                        room.progressText = "Песня ${index + 1}/${songs.size}: подготовка"
-                        room.statusMessage = "Отправка ${index + 1}/${songs.size}..."
+                        room.progressText = Strings.text(R.string.ui_preparing_song, index + 1, songs.size)
+                        room.statusMessage = Strings.text(R.string.ui_sending, index + 1, songs.size)
                     }
 
                     val prepared = room.prepareSongFile(song)
                     temporaryFile = prepared.first
                     val fileName = prepared.second
 
+                    check(room.currentRoomCode == roomCode && room.canShareMusic()) { Strings.text(R.string.ui_you_cannot_upload_songs) }
                     val uploadResult = room.storage.upload(
                         file = temporaryFile,
                         remoteFileName = fileName
                     ) { uploaded, total ->
                         room.reportProgress(
-                            "Загрузка ${index + 1}/${songs.size}",
+                            Strings.text(R.string.ui_uploading_258, index + 1, songs.size),
                             uploaded,
                             total
                         )
@@ -233,6 +231,7 @@ class PlaylistManager(
                     var writeOk = false
                     var writeError: String? = null
 
+                    check(room.currentRoomCode == roomCode && room.canShareMusic()) { Strings.text(R.string.ui_you_cannot_upload_songs) }
                     room.database.child("rooms")
                         .child(roomCode)
                         .child("tracks")
@@ -251,10 +250,10 @@ class PlaylistManager(
                     if (writeOk) {
                         successCount++
                     } else {
-                        lastError = writeError ?: "ошибка записи"
+                        lastError = writeError ?: Strings.text(R.string.ui_write_error)
                     }
                 } catch (e: Exception) {
-                    lastError = e.message ?: "ошибка"
+                    lastError = e.message ?: Strings.text(R.string.ui_error)
                 } finally {
                     temporaryFile?.delete()
                 }
@@ -265,10 +264,10 @@ class PlaylistManager(
                 room.progress = 1f
                 room.progressText = ""
                 val msg = if (successCount == songs.size) {
-                    "Отправлено песен: $successCount."
+                    Strings.text(R.string.ui_songs_sent, successCount)
                 } else {
-                    "Отправлено $successCount из ${songs.size}." +
-                            (lastError?.let { " Ошибка: $it" } ?: "")
+                    Strings.text(R.string.ui_sent_of, successCount, songs.size) +
+                            (lastError?.let { Strings.text(R.string.ui_error_262, it) } ?: "")
                 }
                 room.statusMessage = msg
                 onFinished?.invoke(successCount > 0, msg)
@@ -306,7 +305,7 @@ class PlaylistManager(
         if (room.isBusy) return
 
         room.isBusy = true
-        room.statusMessage = "Скачивание библиотеки комнаты..."
+        room.statusMessage = Strings.text(R.string.ui_downloading_room_library)
 
         room.worker.execute {
             var ok = 0
@@ -315,9 +314,9 @@ class PlaylistManager(
                     room.mainHandler.post {
                         room.progress = 0f
                         room.progressText =
-                            "Скачивание ${index + 1}/${missing.size}: ${track.title}"
+                            Strings.text(R.string.ui_downloading, index + 1, missing.size, track.title)
                         room.statusMessage =
-                            "Скачивание ${index + 1}/${missing.size}..."
+                            Strings.text(R.string.ui_downloading_265, index + 1, missing.size)
                     }
 
                     val directory = File(room.appContext.filesDir, "room_tracks")
@@ -343,7 +342,7 @@ class PlaylistManager(
                         destinationFile = destination
                     ) { d, t ->
                         room.reportProgress(
-                            "Скачивание ${index + 1}/${missing.size}",
+                            Strings.text(R.string.ui_downloading_266, index + 1, missing.size),
                             d,
                             t
                         )
@@ -371,7 +370,7 @@ class PlaylistManager(
                 } catch (e: Exception) {
                     room.mainHandler.post {
                         room.statusMessage =
-                            "Ошибка «${track.title}»: ${e.message}"
+                            Strings.text(R.string.ui_error_with, track.title, e.message)
                     }
                 }
             }
@@ -381,7 +380,7 @@ class PlaylistManager(
                 room.progressText = ""
                 room.progress = 1f
                 room.statusMessage =
-                    "Скачано $ok из ${missing.size} треков комнаты."
+                    Strings.text(R.string.ui_downloaded_of_room_tracks, ok, missing.size)
                 onFinished(ok, missing.size)
             }
         }
@@ -392,7 +391,7 @@ class PlaylistManager(
         onSongReady: (File) -> Unit
     ) {
         if (room.currentRoomCode == null) {
-            room.statusMessage = "Сначала войдите в комнату."
+            room.statusMessage = Strings.text(R.string.ui_join_a_room_first)
             return
         }
 
@@ -400,8 +399,8 @@ class PlaylistManager(
 
         room.isBusy = true
         room.progress = 0f
-        room.progressText = "Подготовка скачивания..."
-        room.statusMessage = "Скачивание песни..."
+        room.progressText = Strings.text(R.string.ui_preparing_download)
+        room.statusMessage = Strings.text(R.string.ui_downloading_song)
 
         room.worker.execute {
             try {
@@ -412,7 +411,7 @@ class PlaylistManager(
 
                 if (!directory.exists() && !directory.mkdirs()) {
                     throw IOException(
-                        "Не удалось создать папку для музыки"
+                        Strings.text(R.string.ui_could_not_create_music_folder)
                     )
                 }
 
@@ -442,7 +441,7 @@ class PlaylistManager(
                     downloadUrl = track.downloadUrl,
                     destinationFile = destination
                 ) { downloaded, total ->
-                    room.reportProgress("Скачивание", downloaded, total)
+                    room.reportProgress(Strings.text(R.string.ui_downloading_272), downloaded, total)
                 }
 
                 // Подтверждаем скачивание / удаляем файл с сервера
@@ -459,18 +458,18 @@ class PlaylistManager(
                                 recipientUid = myUid
                             )
                             serverNote = if (confirm.deleted) {
-                                " Файл удалён с сервера."
+                                Strings.text(R.string.ui_file_removed_from_server)
                             } else {
-                                " Подтверждено ${confirm.confirmedCount}/" +
+                                Strings.text(R.string.ui_confirmed, confirm.confirmedCount) +
                                         "${confirm.expectedCount}."
                             }
                         } else if (objectPath.isNotBlank()) {
                             // register не сработал — удаляем по пути
                             room.transferApi.deleteByPath(objectPath)
-                            serverNote = " Файл удалён с сервера (по пути)."
+                            serverNote = Strings.text(R.string.ui_file_removed_from_server_by_path)
                         } else {
                             serverNote =
-                                " (нет transferId — файл удалится по таймеру ~10 мин)"
+                                Strings.text(R.string.ui_missing_transfer_id_file_expires_in_about)
                         }
                     } catch (e: Exception) {
                         // Пробуем запасной путь
@@ -481,14 +480,14 @@ class PlaylistManager(
                                     transferId = transferId.ifBlank { null }
                                 )
                                 serverNote =
-                                    " Файл удалён с сервера (запасной путь)."
+                                    Strings.text(R.string.ui_file_removed_from_server_using_fallback)
                             } else {
                                 serverNote =
-                                    " Confirm ошибка: ${e.message}"
+                                    Strings.text(R.string.ui_confirmation_failed, e.message)
                             }
                         } catch (e2: Exception) {
                             serverNote =
-                                " Не удалось удалить на сервере: ${e2.message}"
+                                Strings.text(R.string.ui_could_not_remove_file_from_server, e2.message)
                         }
                     }
                 }
@@ -498,10 +497,10 @@ class PlaylistManager(
                         onSongReady(downloadedFile)
                         room.progress = 1f
                         room.progressText = ""
-                        room.statusMessage = "Песня скачана.$serverNote"
+                        room.statusMessage = Strings.text(R.string.ui_song_downloaded, serverNote)
                     } catch (e: Exception) {
                         room.statusMessage =
-                            "Файл скачан, но не добавлен: ${e.message}"
+                            Strings.text(R.string.ui_file_downloaded_but_not_added, e.message)
                     } finally {
                         room.isBusy = false
                     }
@@ -511,8 +510,8 @@ class PlaylistManager(
                     room.isBusy = false
                     room.progressText = ""
                     room.statusMessage =
-                        "Ошибка скачивания: " +
-                                (e.message ?: "неизвестная ошибка")
+                        Strings.text(R.string.ui_download_failed) +
+                                (e.message ?: Strings.text(R.string.ui_unknown_error))
                 }
             }
         }

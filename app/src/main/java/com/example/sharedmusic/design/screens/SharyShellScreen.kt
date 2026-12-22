@@ -12,16 +12,23 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,26 +41,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.example.sharedmusic.R
 import com.example.sharedmusic.design.components.SharyBackgroundArea
 import com.example.sharedmusic.design.components.SharyBottomArea
+import com.example.sharedmusic.design.components.SharyComicDialogCard
 import com.example.sharedmusic.design.components.SharyLibraryContent
 import com.example.sharedmusic.design.components.SharyMiddleArea
 import com.example.sharedmusic.design.components.SharyRoomTransportRow
-import com.example.sharedmusic.design.components.comicShadow
 import com.example.sharedmusic.design.components.SharyTopArea
 import com.example.sharedmusic.design.components.SharyVinylPlayerContent
+import com.example.sharedmusic.design.components.comicShadow
 import com.example.sharedmusic.design.navigation.SharyTab
 import com.example.sharedmusic.design.theme.SharyComic
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyTheme
 import com.example.sharedmusic.design.theme.SharyThemeTokens
+import com.example.sharedmusic.localization.Strings
 import com.example.sharedmusic.logic.model.Song
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,7 +84,7 @@ fun SharyShellScreen(
     isLibraryPlayerOpen: Boolean = false,
     favoriteSongIds: Set<String> = emptySet(),
     isSearchActive: Boolean = false,
-    isMainAdminInRoom: Boolean = false,
+    showRoomTransport: Boolean = false,
     searchQuery: String = "",
     onSearchQueryChange: (String) -> Unit = {},
     recentSearches: List<String> = emptyList(),
@@ -122,7 +133,7 @@ fun SharyShellScreen(
     val appVersionName = remember(appContext) {
         runCatching {
             appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "неизвестна" }
+        }.getOrNull().orEmpty().ifBlank { Strings.text(R.string.ui_unknown) }
     }
     val isRoomTab = selectedTab == SharyTab.ROOM
     val isInActiveRoom = isRoomTab && activeRoomCode != null
@@ -173,9 +184,7 @@ fun SharyShellScreen(
     // Нижний отступ средней области
     val middleBottomInsetState = animateDpAsState(
         targetValue = when {
-            // У главного админа полоса управления музыкой остаётся отдельной строкой…
-            isInActiveRoom && isMainAdminInRoom -> SharyDimens.MiddleBottomInsetRoom
-            // …а у остальных (включая подадминов) окно с пластинкой опускается ниже
+            isInActiveRoom && showRoomTransport -> SharyDimens.MiddleBottomInsetRoom
             // и визуально охватывает кнопку остановки центрального круга
             isInActiveRoom -> SharyDimens.MiddleBottomInsetRoomMember
             isRoomTab -> SharyDimens.MiddleBottomInsetRoomLobby
@@ -195,6 +204,7 @@ fun SharyShellScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.systemBars)
+                .imePadding()
         ) {
             // 1-я область: Верхняя панель
             SharyTopArea(
@@ -260,6 +270,7 @@ fun SharyShellScreen(
                                 label = "libraryListToVinylPlayer"
                             ) { playerMode ->
                                 if (playerMode) {
+                                    PlayerViewport(460) {
                                     SharyVinylPlayerContent(
                                         songs = songs,
                                         selectedSongId = playerSelectedSongId,
@@ -306,6 +317,7 @@ fun SharyShellScreen(
                                             onToggleFavoriteSong(song.id)
                                         }
                                     )
+                                    }
                                 } else {
                                     Box(
                                         modifier = Modifier
@@ -340,7 +352,11 @@ fun SharyShellScreen(
                         }
 
                         SharyTab.ROOM -> {
-                            roomMiddleContent(triggerVibeReaction)
+                            if (isInActiveRoom) {
+                                PlayerViewport(420) { roomMiddleContent(triggerVibeReaction) }
+                            } else {
+                                roomMiddleContent(triggerVibeReaction)
+                            }
                         }
 
                         SharyTab.PROFILE -> {
@@ -363,10 +379,8 @@ fun SharyShellScreen(
                 }
             )
 
-            // Полоса из 4 значков механики музыки — ТОЛЬКО у главного админа активной Комнаты.
-            // У подадминов и обычных участников её нет: окно с пластинкой там опускается к кнопке остановки.
             AnimatedVisibility(
-                visible = isInActiveRoom && isMainAdminInRoom,
+                visible = isInActiveRoom && showRoomTransport,
                 enter = fadeIn(animationSpec = tween(durationMillis = 200)),
                 exit = fadeOut(animationSpec = tween(durationMillis = 150)),
                 modifier = Modifier
@@ -401,31 +415,23 @@ fun SharyShellScreen(
                     onPlayPauseClick()
                 },
                 isPlaying = isPlaying,
+                usePlaybackButton = isInActiveRoom,
                 showCenterButtonAndNotch = showBottomCenterCircleAndNotch,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
 
             if (showAppInfo) {
-                AlertDialog(
-                    onDismissRequest = { showAppInfo = false },
-                    modifier = Modifier.comicShadow(
-                        RoundedCornerShape(SharyComic.RadiusLarge),
-                        color = surfaces.comicShadow
-                    ),
-                    shape = RoundedCornerShape(SharyComic.RadiusLarge),
-                    containerColor = surfaces.dialogFill,
-                    title = {
-                        Text("О приложении", color = surfaces.textPrimary)
-                    },
-                    text = {
-                        Text("SHARY\nВерсия $appVersionName", color = surfaces.textSecondary)
-                    },
-                    confirmButton = {
-                        TextButton(onClick = { showAppInfo = false }) {
-                            Text("Закрыть", color = surfaces.textPrimary)
+                Dialog(onDismissRequest = { showAppInfo = false }) {
+                    SharyComicDialogCard(modifier = Modifier.padding(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Text(Strings.text(R.string.ui_about), color = surfaces.textPrimary)
+                            Text(Strings.text(R.string.ui_shary_nversion, appVersionName), color = surfaces.textSecondary)
+                            TextButton(onClick = { showAppInfo = false }) {
+                                Text(Strings.text(R.string.ui_close), color = surfaces.textPrimary)
+                            }
                         }
                     }
-                )
+                }
             }
 
             // Глобальное уведомление
@@ -517,5 +523,16 @@ private fun SharyShellVinylPlayerPreview() {
                 favorites = if (id in favorites) favorites - id else favorites + id
             }
         )
+    }
+}
+
+// Keep controls reachable when the keyboard or landscape leaves too little height.
+@Composable
+private fun PlayerViewport(minHeightDp: Int, content: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val height = maxOf(minHeightDp.dp, maxHeight)
+        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Box(Modifier.fillMaxWidth().height(height)) { content() }
+        }
     }
 }

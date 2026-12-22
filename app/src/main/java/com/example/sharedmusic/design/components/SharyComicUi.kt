@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,17 +32,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -52,10 +52,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.sharedmusic.design.theme.SharyComic
-import com.example.sharedmusic.design.theme.SharyContour
 import com.example.sharedmusic.design.theme.SharyFontFamily
-import com.example.sharedmusic.design.theme.SharyThemeTokens
 import com.example.sharedmusic.design.theme.SharyText
+import com.example.sharedmusic.design.theme.SharyThemeTokens
 
 // ============================================================================
 // КОМИКС-КОМПОНЕНТЫ SHARY: общий визуальный язык для всех экранов.
@@ -73,9 +72,8 @@ fun Modifier.comicShadow(
     val surfaces = SharyThemeTokens.surfaces
     return this.drawWithCache {
         val shift = offset.toPx()
-        val darkDualContour = !surfaces.isLight && color != SharyContour
-        val blackRimOffset = SharyComic.ContourThin.toPx()
-        val doubledContourWidth = (SharyComic.ContourHero + SharyComic.ContourThin).toPx()
+        val outlined = !surfaces.isLight || color == Color.White
+        val rim = Stroke(width = 3.dp.toPx())
         val outline = shape.createOutline(size, layoutDirection, this)
         val outlinePath = Path().apply {
             when (outline) {
@@ -85,20 +83,13 @@ fun Modifier.comicShadow(
             }
         }
         onDrawBehind {
-            if (darkDualContour) {
-                // В тёмной теме белая обводка/тень сливаются с соседними панелями.
-                // Подкладываем графитово-чёрный внешний контур и чёрный край под светлой тенью.
-                drawPath(
-                    path = outlinePath,
-                    color = SharyContour,
-                    style = Stroke(width = doubledContourWidth)
-                )
-                translate(left = shift + blackRimOffset, top = shift + blackRimOffset) {
-                    drawPath(path = outlinePath, color = SharyContour)
+            // Cut out the foreground so translucent fills reveal the moving background.
+            clipPath(outlinePath, clipOp = ClipOp.Difference) {
+                translate(left = shift, top = shift) {
+                    if (outlined) drawPath(outlinePath, Color.Black, style = rim)
+                    drawPath(outlinePath, color)
                 }
-            }
-            translate(left = shift, top = shift) {
-                drawPath(path = outlinePath, color = color)
+                if (outlined) drawPath(outlinePath, Color.Black, style = rim)
             }
         }
     }
@@ -156,8 +147,8 @@ fun SharyComicCard(
         modifier = modifier
             .comicShadow(shape = shape, offset = shadowOffset, color = surfaces.comicShadow)
             .clip(shape)
-            .background(fill)
-            .border(contourWidth, contour, shape)
+            .background(fill.copy(alpha = 0.88f))
+            .inkBorder(contourWidth, contour, shape)
             .padding(contentPadding),
         content = content
     )
@@ -211,8 +202,8 @@ fun SharyComicButton(
                 translationY = pressShift.toPx()
             }
             .clip(shape)
-            .background(fill)
-            .border(SharyComic.ContourBold, contour, shape)
+            .background(fill.copy(alpha = 0.88f))
+            .inkBorder(SharyComic.ContourBold, contour, shape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -230,7 +221,7 @@ fun SharyComicButton(
                 leadingIcon()
                 Spacer(modifier = Modifier.width(SharyComic.Space8))
             }
-            Text(
+            Text(modifier = Modifier.songMarquee(),
                 text = text,
                 color = contentColor,
                 fontSize = 15.sp,
@@ -284,8 +275,8 @@ fun SharyComicChip(
                 translationY = shift.toPx()
             }
             .clip(shape)
-            .background(fill)
-            .border(SharyComic.ContourThin, surfaces.songRowBorder, shape)
+            .background(fill.copy(alpha = 0.88f))
+            .inkBorder(SharyComic.ContourThin, surfaces.songRowBorder, shape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -349,8 +340,8 @@ fun SharyComicIconCircle(
                 scaleY = scale
             }
             .clip(CircleShape)
-            .background(fill)
-            .border(SharyComic.ContourBold, contour, CircleShape)
+            .background(fill.copy(alpha = 0.88f))
+            .inkBorder(SharyComic.ContourBold, contour, CircleShape)
             .then(
                 if (onClick != null) {
                     Modifier.clickable(
@@ -396,7 +387,7 @@ fun SharyComicSwitch(
             .comicShadow(shape = shape, offset = SharyComic.ShadowOffsetSmall, color = surfaces.comicShadow)
             .clip(shape)
             .background(trackFill)
-            .border(SharyComic.ContourBold, surfaces.songRowBorder, shape)
+            .inkBorder(SharyComic.ContourBold, surfaces.songRowBorder, shape)
             .clickable { onCheckedChange(!checked) },
         contentAlignment = Alignment.CenterStart
     ) {
@@ -406,7 +397,7 @@ fun SharyComicSwitch(
                 .size(22.dp)
                 .clip(CircleShape)
                 .background(thumbColor)
-                .border(SharyComic.ContourThin, surfaces.songRowBorder, CircleShape)
+                .inkBorder(SharyComic.ContourThin, surfaces.songRowBorder, CircleShape)
         )
     }
 }
@@ -423,8 +414,8 @@ fun SharyComicToast(
         modifier = modifier
             .comicShadow(shape = shape, offset = SharyComic.ShadowOffsetSmall, color = surfaces.comicShadow)
             .clip(shape)
-            .background(surfaces.dialogFill)
-            .border(SharyComic.ContourBold, surfaces.dialogBorder, shape)
+            .background(surfaces.dialogFill.copy(alpha = 0.88f))
+            .inkBorder(SharyComic.ContourBold, surfaces.dialogBorder, shape)
             .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         Text(
@@ -478,8 +469,8 @@ fun SharyComicDialogCard(
         modifier = modifier
             .comicShadow(shape = shape, offset = SharyComic.ShadowOffsetLarge, color = surfaces.comicShadow)
             .clip(shape)
-            .background(surfaces.dialogFill)
-            .border(SharyComic.ContourHero, surfaces.dialogBorder, shape)
+            .background(surfaces.dialogFill.copy(alpha = 0.88f))
+            .inkBorder(SharyComic.ContourHero, surfaces.dialogBorder, shape)
             .padding(contentPadding),
         content = content
     )
@@ -579,4 +570,15 @@ fun SharyComicPaperBackground(
             },
         content = content
     )
+}
+
+// For controls without an offset shadow, keep the outside black keyline inside
+// the measured bounds. Drawing the black ring last also works on clipped chips.
+internal fun Modifier.inkBorder(width: Dp, color: Color, shape: Shape): Modifier {
+    if (color.red < .85f || color.green < .85f || color.blue < .85f) {
+        return border(width, color, shape)
+    }
+    val rim = 1.dp
+    return border(rim, Color.Black.copy(alpha = color.alpha), shape)
+        .border(width + rim, color, shape)
 }

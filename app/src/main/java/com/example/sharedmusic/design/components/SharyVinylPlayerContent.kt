@@ -1,5 +1,6 @@
 package com.example.sharedmusic.design.components
 
+import com.example.sharedmusic.logic.player.seekRotation
 import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -8,12 +9,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -34,7 +32,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
@@ -55,22 +52,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -78,31 +68,29 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.sharedmusic.R
 import com.example.sharedmusic.design.theme.SharyComic
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyThemeTokens
+import com.example.sharedmusic.localization.Strings
 import com.example.sharedmusic.logic.model.Song
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -110,6 +98,9 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sin
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 // Экран винилового проигрывателя внутри 2-й серой области:
 // - острый зигзагообразный участок дорожек на пластинке;
@@ -165,7 +156,8 @@ fun SharyVinylPlayerContent(
 
     // Живое превью позиции в мс во время ручного вращения виниловой пластинки пальцем
     var vinylScratchPreviewMs by remember(displayedSong.id) { mutableStateOf<Long?>(null) }
-    val vinylRotationDeg = remember { mutableFloatStateOf(0f) }
+    val motion = rememberVinylMotion(displayedSong.id)
+    val vinylRotationDeg = motion.degrees
 
     val pagerState = rememberPagerState(
         initialPage = selectedIndex,
@@ -225,7 +217,7 @@ fun SharyVinylPlayerContent(
                     rotationDeg = vinylRotationDeg,
                     positionMsFlow = positionMsFlow,
                     durationMsFlow = durationMsFlow,
-                    onScratchPreviewMs = { previewMs -> vinylScratchPreviewMs = previewMs },
+                    onScratchPreviewMs = { previewMs -> motion.interrupt(); vinylScratchPreviewMs = previewMs },
                     onCommitSeekMs = { targetMs -> onSeekSelectedSong(displayedSong, targetMs) },
                     modifier = Modifier
                         .fillMaxHeight()
@@ -248,29 +240,16 @@ fun SharyVinylPlayerContent(
             ) {
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                        .drawWithContent {
-                            drawContent()
-                            drawRect(
-                                brush = Brush.horizontalGradient(
-                                    0.0f to Color.Black,
-                                    0.76f to Color.Black,
-                                    1.0f to Color.Transparent
-                                ),
-                                blendMode = BlendMode.DstIn
-                            )
-                        },
+                        .weight(1f),
                     contentAlignment = Alignment.CenterStart
                 ) {
-                    Text(
+                    Text(modifier = Modifier.songMarquee(),
                         text = displayedSong.title,
                         color = surfaces.textPrimary,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Clip
+                        softWrap = false
                     )
                 }
 
@@ -290,6 +269,7 @@ fun SharyVinylPlayerContent(
 
             Spacer(modifier = Modifier.height(4.dp))
 
+            Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp).height(2.dp).background(surfaces.songRowBorder))
             // 3. Таймлайн перемотки + текущая секунда слева и полная длительность справа
             PlayerTimelineSection(
                 positionMsFlow = positionMsFlow,
@@ -298,12 +278,11 @@ fun SharyVinylPlayerContent(
                 isSelectedSongCurrent = isSelectedSongCurrent,
                 fallbackDurationMs = fallbackDurationMs,
                 onScrubRotateDegrees = { deltaDeg ->
+                    motion.interrupt()
                     val next = (vinylRotationDeg.floatValue + deltaDeg) % 360f
                     vinylRotationDeg.floatValue = if (next < 0f) next + 360f else next
                 },
-                onSetRotationForFraction = { fraction ->
-                    vinylRotationDeg.floatValue = (fraction.coerceIn(0f, 1f) * 360f) % 360f
-                },
+                onSetRotationForFraction = motion::tap,
                 onSeekToMs = { targetMs -> onSeekSelectedSong(displayedSong, targetMs) },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -334,18 +313,19 @@ fun SharyVinylPlayerContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     // + ShadowOffset в высоту и снизу — жёсткая тень крайних плашек больше не обрезается
-                    .height(SharyDimens.PlayerMiniPlateSize + SharyDimens.PlayerMiniPlateArchLift + 6.dp + SharyComic.ShadowOffset)
-                    .padding(bottom = SharyComic.ShadowOffset),
+                    .height(SharyDimens.PlayerMiniPlateSize + SharyDimens.PlayerMiniPlateArchLift + 24.dp)
+                    .padding(bottom = 10.dp),
                 contentAlignment = Alignment.BottomCenter
             ) {
-                val plateSize = SharyDimens.PlayerMiniPlateSize
-                val sidePadding = ((maxWidth - plateSize) / 2).coerceAtLeast(0.dp)
+                val plateSize = plateSizeFor(maxWidth)
+                val pageSlotSize = plateSize + 16.dp
+                val sidePadding = ((maxWidth - pageSlotSize) / 2).coerceAtLeast(0.dp)
 
                 HorizontalPager(
                     state = pagerState,
-                    contentPadding = PaddingValues(horizontal = sidePadding + SharyComic.ShadowOffset),
-                    pageSize = PageSize.Fixed(plateSize),
-                    pageSpacing = 14.dp,
+                    contentPadding = PaddingValues(horizontal = sidePadding),
+                    pageSize = PageSize.Fixed(pageSlotSize),
+                    pageSpacing = 2.dp,
                     verticalAlignment = Alignment.Bottom,
                     modifier = Modifier.fillMaxSize()
                 ) { page ->
@@ -354,6 +334,7 @@ fun SharyVinylPlayerContent(
                     val isCentered = pagerState.currentPage == page
                     val isCurrentlyPlayingPlate = plateSong.id == currentSongId && isPlaying
 
+                    Box(Modifier.width(pageSlotSize), contentAlignment = Alignment.Center) {
                     MiniSongPlateCard(
                         title = plateSong.title,
                         coverBitmap = plateMeta?.coverBitmap,
@@ -386,6 +367,7 @@ fun SharyVinylPlayerContent(
                                 scaleY = scale
                             }
                     )
+                    }
                 }
             }
         }
@@ -472,7 +454,7 @@ private fun PlayerTopRightCornerButton(
         animationSpec = tween(110),
         label = "cornerTriangleColor"
     )
-    val collapseDesc = stringResource(R.string.action_collapse_player)
+    val collapseDesc = Strings.text(R.string.action_collapse_player)
 
     Box(
         modifier = modifier
@@ -657,7 +639,7 @@ private fun SharySpinningVinylDisc(
             .drawWithCache {
                 val cx = size.width / 2f
                 val cy = size.height / 2f
-                val outerR = size.minDimension / 2f
+                val outerR = (size.minDimension / 2f).coerceAtLeast(1f)
                 val grooveStrokePx = 1.4.dp.toPx()
                 val rimStrokePx = 1.6.dp.toPx()
 
@@ -735,14 +717,14 @@ private fun SharySpinningVinylDisc(
                     )
                 }
             }
-            .border(SharyComic.ContourHero, surfaces.textPrimary, CircleShape),
+            .inkBorder(SharyComic.ContourHero, surfaces.textPrimary, CircleShape),
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize(0.33f)
                 .clip(CircleShape)
-                .border(
+                .inkBorder(
                     width = SharyComic.ContourThin,
                     color = surfaces.vinylGrooveStroke.copy(alpha = 0.18f),
                     shape = CircleShape
@@ -786,12 +768,12 @@ private fun SharySpinningVinylDisc(
         }
 
         // Небольшой тёмный круг строго в центре пластинки
-        Box(
+        if (coverBitmap == null) Box(
             modifier = Modifier
                 .fillMaxSize(0.068f)
                 .clip(CircleShape)
                 .background(discColor)
-                .border(
+                .inkBorder(
                     width = SharyComic.ContourThin,
                     color = surfaces.textPrimary.copy(alpha = 0.22f),
                     shape = CircleShape
@@ -850,14 +832,14 @@ internal fun buildSharpSpikyVinylGroove(
 }
 
 @Composable
-private fun PlayerTimelineSection(
+internal fun PlayerTimelineSection(
     positionMsFlow: StateFlow<Long>,
     durationMsFlow: StateFlow<Long>,
     externalScratchMs: Long?,
     isSelectedSongCurrent: Boolean,
     fallbackDurationMs: Long,
     onScrubRotateDegrees: (Float) -> Unit,
-    onSetRotationForFraction: (Float) -> Unit,
+    onSetRotationForFraction: (Float, Float) -> Unit,
     onSeekToMs: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -893,7 +875,8 @@ private fun PlayerTimelineSection(
         0f
     }
 
-    val timelineDesc = stringResource(R.string.player_timeline_description)
+    val timelineDesc = Strings.text(R.string.player_timeline_description)
+    val latestProgress by rememberUpdatedState(progressFraction)
     val activeThumb = isDragging || externalScratchMs != null
 
     // Таймлайн оформлен как комикс-карточка: контур темы + жёсткая тень справа снизу,
@@ -903,14 +886,14 @@ private fun PlayerTimelineSection(
         modifier = modifier
             .comicShadow(timelineShape)
             .clip(timelineShape)
-            .background(surfaces.songRowFill)
-            .border(SharyComic.ContourBold, surfaces.songRowBorder, timelineShape)
+            .background(surfaces.songRowFill.copy(alpha = 0.88f))
+            .inkBorder(SharyComic.ContourBold, surfaces.songRowBorder, timelineShape)
             .padding(horizontal = 12.dp, vertical = 7.dp)
     ) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(22.dp)
+                .height(36.dp)
                 .semantics { contentDescription = timelineDesc }
                 .onSizeChanged { barWidthPx = it.width.toFloat().coerceAtLeast(1f) }
                 .pointerInput(Unit) {
@@ -923,7 +906,7 @@ private fun PlayerTimelineSection(
                         var isDraggingLocal = false
                         var lastFrac = dragFractionLocal
                         try {
-                            drag(down.id) { change ->
+                            val completed = drag(down.id) { change ->
                                 change.consume()
                                 val nextFrac = (change.position.x / barWidthPx).coerceIn(0f, 1f)
                                 if (!isDraggingLocal && abs(nextFrac - dragFractionLocal) > 0.002f) {
@@ -932,17 +915,18 @@ private fun PlayerTimelineSection(
                                     dragFraction = dragFractionLocal
                                 }
                                 if (isDraggingLocal) {
-                                    latestOnRotate((nextFrac - lastFrac) * 720f)
+                                    latestOnRotate(seekRotation(lastFrac, nextFrac))
                                     lastFrac = nextFrac
                                     dragFraction = nextFrac
                                 }
                             }
+                            if (!completed) return@awaitEachGesture
                             if (!isDraggingLocal) {
                                 // ТАП (палец поднят без движения): ползунок и пластинка — 100%,
                                 // поэтому диск мгновенно поворачивается на тапнутый процент
                                 val dur = latestTotalDuration
                                 if (dur > 0L) {
-                                    latestSetRotation(dragFractionLocal)
+                                    latestSetRotation(latestProgress, dragFractionLocal)
                                     latestOnSeek((dragFractionLocal * dur).toLong())
                                 }
                             } else {
@@ -1044,9 +1028,9 @@ private fun PlayerTransportControlsRow(
         label = "playerPlayCircleBg"
     )
     val playLabel = if (isPlaying) {
-        stringResource(R.string.action_pause)
+        Strings.text(R.string.action_pause)
     } else {
-        stringResource(R.string.action_play)
+        Strings.text(R.string.action_play)
     }
 
     Row(
@@ -1061,7 +1045,7 @@ private fun PlayerTransportControlsRow(
             label = "playerShuffleTint"
         )
         PlayerSmallIconButton(
-            label = stringResource(R.string.action_shuffle),
+            label = Strings.text(R.string.action_shuffle),
             isSelected = isShuffleEnabled,
             touchSize = 42.dp,
             onClick = onShuffleClick,
@@ -1075,7 +1059,7 @@ private fun PlayerTransportControlsRow(
 
         // Перемотка к предыдущему треку
         PlayerSmallIconButton(
-            label = stringResource(R.string.action_previous),
+            label = Strings.text(R.string.action_previous),
             isSelected = false,
             touchSize = 42.dp,
             onClick = onPreviousClick,
@@ -1120,7 +1104,7 @@ private fun PlayerTransportControlsRow(
 
         // Перемотка к следующему треку
         PlayerSmallIconButton(
-            label = stringResource(R.string.action_next),
+            label = Strings.text(R.string.action_next),
             isSelected = false,
             touchSize = 42.dp,
             onClick = onNextClick,
@@ -1139,7 +1123,7 @@ private fun PlayerTransportControlsRow(
             label = "playerRepeatTint"
         )
         PlayerSmallIconButton(
-            label = stringResource(R.string.action_repeat),
+            label = Strings.text(R.string.action_repeat),
             isSelected = isRepeatEnabled,
             touchSize = 42.dp,
             onClick = onRepeatClick,
@@ -1213,11 +1197,14 @@ private fun PlayerSmallIconButton(
     }
 }
 
+// Three cards, two inter-card gaps, and a gutter for every stroke and offset shadow.
+internal fun plateSizeFor(width: androidx.compose.ui.unit.Dp) =
+    ((width - 56.dp) / 3).coerceIn(60.dp, SharyDimens.PlayerMiniPlateSize)
+
 // Единые часы пульсации значков-статусов: один общий поток кадров на всё приложение.
 // Все значки читают это значение в фазе отрисовки, рекомпозиций на кадр нет.
 internal object MiniPlatePulseClock {
     val state = androidx.compose.runtime.mutableFloatStateOf(0f)
-    val stopped = androidx.compose.runtime.mutableFloatStateOf(0f)
 
     @androidx.compose.runtime.Composable
     fun keepRunning() {
@@ -1242,9 +1229,7 @@ enum class MiniPlateBadge {
     // Песня ещё не отправлена на сервер комнаты: пульсирующий значок отправки
     UPLOAD_PENDING,
     // Песня уже в комнате, но файл ещё не получен: пульсирующий значок получения файла
-    RECEIVING,
-    // Песня уже есть в комнате (значок человечков рядом, как при входе в комнату)
-    IN_ROOM
+    RECEIVING
 }
 
 @Composable
@@ -1272,16 +1257,7 @@ internal fun MiniSongPlateCard(
 
     // Плашка НЕ затемняется: сплошная заливка цвета темы (белая в светлой, серая в серой,
     // тёмная в тёмной), чтобы обложка песни нигде не тускнела
-    val plateBrush = remember(isCentered, surfaces.songRowFill, surfaces.songRowActiveFill) {
-        val fill = if (isCentered) surfaces.songRowActiveFill else surfaces.songRowFill
-        Brush.linearGradient(colors = listOf(fill, fill))
-    }
-
-    val borderColor = when {
-        isPlayingPlate -> surfaces.textPrimary.copy(alpha = 0.55f)
-        isCentered -> surfaces.textPrimary.copy(alpha = 0.28f)
-        else -> surfaces.songRowBorder
-    }
+    val borderColor = surfaces.songRowBorder
 
     Box(
         modifier = modifier
@@ -1291,8 +1267,8 @@ internal fun MiniSongPlateCard(
                 scaleY = s
             }
             .comicShadow(shape).clip(shape)
-            .background(brush = plateBrush)
-            .border(
+            .background(surfaces.songRowFill.copy(alpha = 0.88f))
+            .inkBorder(
                 width = SharyComic.ContourBold,
                 color = borderColor,
                 shape = shape
@@ -1339,9 +1315,9 @@ internal fun MiniSongPlateCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(3.dp))
+            Spacer(modifier = Modifier.height(if (onDeleteClick == null) 3.dp else 7.dp))
 
-            RightToLeftFadingSongTitle(
+            MarqueeLabel(
                 title = title,
                 textColor = surfaces.textPrimary.copy(alpha = 0.94f),
                 modifier = Modifier
@@ -1353,7 +1329,7 @@ internal fun MiniSongPlateCard(
 
         // Кружочек удаления песни с мусоркой справа снизу внутри пластинки (используется в Профиле)
         if (onDeleteClick != null) {
-            val delDesc = stringResource(R.string.action_delete_song)
+            val delDesc = Strings.text(R.string.action_delete_song)
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -1364,7 +1340,7 @@ internal fun MiniSongPlateCard(
                     }
                     .clip(CircleShape)
                     .background(surfaces.playerAccent.copy(alpha = 0.92f))
-                    .border(
+                    .inkBorder(
                         width = 0.8.dp,
                         color = surfaces.onAccent.copy(alpha = 0.28f),
                         shape = CircleShape
@@ -1384,20 +1360,13 @@ internal fun MiniSongPlateCard(
 // Значок статуса поверх изображения песни в слайдере комнаты:
 // - отправка на сервер (круг + стрелка вверх) — слегка пульсирует;
 // - получение файла из комнаты (круг + стрелка вниз) — слегка пульсирует;
-// - песня уже в комнате — человечки рядом в правом верхнем углу.
 @Composable
 private fun BoxScope.MiniPlateStatusOverlay(
     badge: MiniPlateBadge
 ) {
     val surfaces = SharyThemeTokens.surfaces
 
-    val isPulsing = badge == MiniPlateBadge.UPLOAD_PENDING || badge == MiniPlateBadge.RECEIVING
-    // Одна общая «фаза» пульсации на всё приложение: все значки мигают синхронно,
-    // а не по своему кадровому циклу на карточку. Это убирает десятки одновременных
-    // бесконечных анимаций, которые грели корпус и вызывали просадки FPS.
-    val pulseState = if (isPulsing) MiniPlatePulseClock.state else MiniPlatePulseClock.stopped
-    if (isPulsing) MiniPlatePulseClock.keepRunning()
-
+    val pulseState = MiniPlatePulseClock.state
     when (badge) {
         MiniPlateBadge.UPLOAD_PENDING, MiniPlateBadge.RECEIVING -> {
             // Значок загрузки/получения — полупрозрачный, БЕЗ тёмной подложки:
@@ -1429,113 +1398,6 @@ private fun BoxScope.MiniPlateStatusOverlay(
             }
         }
 
-        MiniPlateBadge.IN_ROOM -> {
-            // Полупрозрачный значок «уже в комнате» в правом верхнем углу — тоже без затемнения обложки
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(2.dp)
-                    .size(18.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(surfaces.comicShadow.copy(alpha = 0.30f)),
-                contentAlignment = Alignment.Center
-            ) {
-                SharyTogetherPeopleIcon(
-                    tint = surfaces.textPrimary.copy(alpha = 0.94f),
-                    modifier = Modifier.size(13.dp)
-                )
-            }
-        }
-
         MiniPlateBadge.NONE -> Unit
-    }
-}
-
-// Бегущая строка названия (маркиза): текст уезжает влево, пропадает и стартует заново.
-// Используется и в плашках песен, и в карточке информации профиля.
-@Composable
-internal fun RightToLeftFadingSongTitle(
-    title: String,
-    textColor: Color,
-    modifier: Modifier = Modifier,
-    fontSize: androidx.compose.ui.unit.TextUnit = 11.sp,
-    fontWeight: FontWeight = FontWeight.Medium
-) {
-    val density = LocalDensity.current
-    // Скорость возвращена к прежней быстрой: текст уезжает влево заметно живее
-    val speedPxPerSec = with(density) { 80.dp.toPx() }
-
-    var boxWidthPx by remember { mutableFloatStateOf(0f) }
-    var textWidthPx by remember { mutableFloatStateOf(0f) }
-    val offsetX = remember(title) { mutableFloatStateOf(0f) }
-
-    // Маркиза запускается только когда текст реально не помещается в свою плашку.
-    // Раньше бесконечный цикл кадров крутился всегда — это грело устройство и давало лаги.
-    val needsMarquee = textWidthPx > boxWidthPx + 1f
-
-    // Маркиза двигается ~45 раз в секунду: плавно и при этом заметно быстрее прежнего,
-    // кадры CPU/GPU остаются экономными.
-    // ВАЖНО: дельта времени считается от последнего РЕАЛЬНО применённого кадра,
-    // иначе скорость движения падала бы вдвое (кадр пропускается, а время — нет).
-    val marqueeFrameIntervalNanos = 22_000_000L
-
-    LaunchedEffect(title, boxWidthPx, textWidthPx, needsMarquee) {
-        if (!needsMarquee) {
-            offsetX.floatValue = 0f
-            return@LaunchedEffect
-        }
-        offsetX.floatValue = boxWidthPx * 0.10f
-        val wrapRight = boxWidthPx
-        val endLeft = -textWidthPx
-
-        var lastAppliedNanos = 0L
-        while (true) {
-            withFrameNanos { frameNanos ->
-                if (lastAppliedNanos == 0L) {
-                    lastAppliedNanos = frameNanos
-                } else if (frameNanos - lastAppliedNanos >= marqueeFrameIntervalNanos) {
-                    val dt = ((frameNanos - lastAppliedNanos) / 1_000_000_000f).coerceIn(0f, 0.10f)
-                    val next = offsetX.floatValue - speedPxPerSec * dt
-                    offsetX.floatValue = if (next < endLeft) wrapRight else next
-                    lastAppliedNanos = frameNanos
-                }
-            }
-        }
-    }
-
-    Box(
-        modifier = modifier
-            .onSizeChanged { boxWidthPx = it.width.toFloat() }
-            .clipToBounds()
-            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-            .drawWithContent {
-                drawContent()
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        0.0f to Color.Transparent,
-                        0.18f to Color.Black,
-                        0.84f to Color.Black,
-                        1.0f to Color.Transparent
-                    ),
-                    blendMode = BlendMode.DstIn
-                )
-            },
-        contentAlignment = Alignment.CenterStart
-    ) {
-        Text(
-            text = title,
-            color = textColor,
-            fontSize = fontSize,
-            fontWeight = fontWeight,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Visible,
-            modifier = Modifier
-                .wrapContentWidth(unbounded = true, align = Alignment.Start)
-                .onSizeChanged { textWidthPx = it.width.toFloat() }
-                .graphicsLayer {
-                    translationX = offsetX.floatValue
-                }
-        )
     }
 }

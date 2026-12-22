@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -29,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
@@ -38,7 +36,6 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -53,14 +50,13 @@ import com.example.sharedmusic.design.navigation.SharyTab
 import com.example.sharedmusic.design.theme.SharyComic
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyThemeTokens
+import com.example.sharedmusic.localization.Strings
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.min
 import kotlin.math.sqrt
 
 // Область 4 (из 4): Нижняя комикс-панель навигации.
-// На вкладке «Комната» ДО создания/входа в комнату (showCenterButtonAndNotch = false)
-// впадина и центральная кнопка полностью убраны.
 @Composable
 fun SharyBottomArea(
     selectedTab: SharyTab,
@@ -68,6 +64,7 @@ fun SharyBottomArea(
     onAddSongsClick: () -> Unit,
     onPlayPauseClick: () -> Unit = {},
     isPlaying: Boolean = false,
+    usePlaybackButton: Boolean = false,
     showCenterButtonAndNotch: Boolean = true,
     modifier: Modifier = Modifier,
     barHeight: Dp = SharyDimens.BottomAreaBarHeight,
@@ -78,7 +75,6 @@ fun SharyBottomArea(
     cutoutCenterOffsetY: Dp = SharyDimens.BottomNotchCenterOffsetY
 ) {
     val surfaces = SharyThemeTokens.surfaces
-    val isRoomTab = selectedTab == SharyTab.ROOM
 
     val circleProtrusionAboveBar = if (showCenterButtonAndNotch) {
         (addButtonSize / 2) - cutoutCenterOffsetY
@@ -108,16 +104,16 @@ fun SharyBottomArea(
     val centerInteraction = remember { MutableInteractionSource() }
     val isCenterPressed by centerInteraction.collectIsPressedAsState()
     val centerScaleState = rememberSharyInteractiveScaleState(
-        isSelected = isRoomTab && isPlaying,
+        isSelected = usePlaybackButton && isPlaying,
         isPressed = isCenterPressed,
         selectedScale = 1.05f,
         pressedScale = 1.10f
     )
     val centerContainerColorState = animateColorAsState(
         targetValue = if (isCenterPressed) {
-            surfaces.addCircleContainerPressed
+            Color.DarkGray
         } else {
-            surfaces.addCircleContainer
+            Color.Black
         },
         animationSpec = tween(durationMillis = 110),
         label = "centerActionCircleColor"
@@ -134,9 +130,9 @@ fun SharyBottomArea(
     )
 
     val centerActionLabel = when {
-        !isRoomTab -> stringResource(R.string.action_add_songs)
-        isPlaying -> stringResource(R.string.action_pause)
-        else -> stringResource(R.string.action_play)
+        !usePlaybackButton -> Strings.text(R.string.action_add_songs)
+        isPlaying -> Strings.text(R.string.action_pause)
+        else -> Strings.text(R.string.action_play)
     }
 
     Box(
@@ -167,7 +163,7 @@ fun SharyBottomArea(
                     Row(
                         modifier = Modifier.weight(1f),
                         horizontalArrangement = Arrangement.spacedBy(
-                            SharyDimens.BottomNavIconSpacing,
+                            6.dp,
                             Alignment.CenterHorizontally
                         ),
                         verticalAlignment = Alignment.CenterVertically
@@ -184,12 +180,12 @@ fun SharyBottomArea(
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(SharyDimens.BottomNotchHorizontalSpan))
+                    Spacer(modifier = Modifier.width(92.dp))
 
                     Row(
                         modifier = Modifier.weight(1f),
                         horizontalArrangement = Arrangement.spacedBy(
-                            SharyDimens.BottomNavIconSpacing,
+                            6.dp,
                             Alignment.CenterHorizontally
                         ),
                         verticalAlignment = Alignment.CenterVertically
@@ -243,7 +239,7 @@ fun SharyBottomArea(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .size(addButtonSize)
-                    .comicShadow(shape = CircleShape, offset = centerShadowBy.value, color = surfaces.addCircleContainer)
+                    .comicShadow(shape = CircleShape, offset = centerShadowBy.value, color = Color.White)
                     .graphicsLayer {
                         val s = centerScaleState.value
                         scaleX = s
@@ -257,16 +253,16 @@ fun SharyBottomArea(
                     }
                     .clip(CircleShape)
                     .background(centerContainerColorState.value)
-                    .border(
+                    .inkBorder(
                         SharyComic.ContourHero,
-                        surfaces.onAccent,
+                        Color.White,
                         CircleShape
                     )
                     .clickable(
                         interactionSource = centerInteraction,
                         indication = null,
                         onClick = {
-                            if (isRoomTab) {
+                            if (usePlaybackButton) {
                                 onPlayPauseClick()
                             } else {
                                 onAddSongsClick()
@@ -276,17 +272,17 @@ fun SharyBottomArea(
                 contentAlignment = Alignment.Center
             ) {
                 Crossfade(
-                    targetState = isRoomTab,
+                    targetState = usePlaybackButton,
                     animationSpec = tween(durationMillis = 150),
                     label = "centerIconMode"
                 ) { roomMode ->
                     if (roomMode) {
                         SharyPlayPauseIcon(
                             isPlaying = isPlaying,
-                            tint = surfaces.addCircleIcon
+                            tint = Color.White
                         )
                     } else {
-                        SharyPlusIcon(tint = surfaces.addCircleIcon)
+                        SharyPlusIcon(tint = Color.White)
                     }
                 }
             }
@@ -303,7 +299,7 @@ private fun BottomTabItem(
     val surfaces = SharyThemeTokens.surfaces
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val label = stringResource(tab.labelResId)
+    val label = Strings.text(tab.labelResId)
     val iconScaleState = rememberSharyInteractiveScaleState(
         isSelected = isSelected,
         isPressed = isPressed
@@ -344,7 +340,7 @@ private fun BottomTabItem(
             }
             .clip(CircleShape)
             .background(circleColorState.value)
-            .border(SharyComic.ContourThin, contourColor, CircleShape)
+            .inkBorder(SharyComic.ContourThin, contourColor, CircleShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -384,6 +380,7 @@ class BottomDockNotchShape(
         val w = size.width
         val h = size.height
 
+        if (min(w, h) < 4f) return Outline.Rectangle(Rect(0f, 0f, w, h))
         val corner = min(cornerRadius.toPx(), min(w, h) / 2f)
         val rc = cutoutRadius.toPx().coerceIn(1f, min(w * 0.42f, h * 0.92f))
         val rs = shoulderRadius.toPx().coerceAtLeast(1f)

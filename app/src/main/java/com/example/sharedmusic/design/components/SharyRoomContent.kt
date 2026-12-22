@@ -1,7 +1,7 @@
 package com.example.sharedmusic.design.components
 
+import com.example.sharedmusic.logic.player.seekRotation
 import android.os.SystemClock
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -11,13 +11,9 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -58,7 +54,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,21 +63,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
@@ -96,7 +84,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -108,30 +95,33 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.sharedmusic.R
-import com.example.sharedmusic.design.navigation.LocalUserProfile
-import com.example.sharedmusic.design.navigation.SongDuplicateGuard
-import com.example.sharedmusic.design.room.RoomExtendedController
 import com.example.sharedmusic.design.theme.SharyComic
-import com.example.sharedmusic.design.theme.SharyContour
 import com.example.sharedmusic.design.theme.SharyDimens
 import com.example.sharedmusic.design.theme.SharyFontFamily
 import com.example.sharedmusic.design.theme.SharyThemeTokens
+import com.example.sharedmusic.localization.Strings
 import com.example.sharedmusic.logic.core.FirebaseConfig
+import com.example.sharedmusic.logic.library.SongDuplicateGuard
+import com.example.sharedmusic.logic.library.SongExtraMetadata
+import com.example.sharedmusic.logic.library.SongSortMode
+import com.example.sharedmusic.logic.library.compareSharySongTitles
+import com.example.sharedmusic.logic.library.matchesTrack
 import com.example.sharedmusic.logic.model.RoomDevice
 import com.example.sharedmusic.logic.model.RoomPermissionMode
 import com.example.sharedmusic.logic.model.RoomRole
 import com.example.sharedmusic.logic.model.RoomTrack
 import com.example.sharedmusic.logic.model.Song
+import com.example.sharedmusic.logic.profile.LocalUserProfile
 import com.example.sharedmusic.logic.room.RoomController
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
+import com.example.sharedmusic.logic.room.RoomExtendedController
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
@@ -142,6 +132,9 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 // Элемент вертикального слайдера мини-пластинок справа в Комнате
 private data class RoomBrowsePlate(
@@ -160,9 +153,9 @@ private fun sanitizeRoomStatusMessage(raw: String): String {
         .replace(Regex("\\s*\\(\\d+/\\d+\\)"), "")
         .trim()
     return if (
-        cleaned.equals("Вы вышли из комнаты.", ignoreCase = true) ||
-        cleaned.equals("Вы вышли из комнаты", ignoreCase = true) ||
-        cleaned.equals("Создайте комнату или войдите по коду.", ignoreCase = true)
+        cleaned.equals(Strings.text(R.string.ui_you_left_the_room), ignoreCase = true) ||
+        cleaned.equals(Strings.text(R.string.ui_you_left_the_room_22), ignoreCase = true) ||
+        cleaned.equals(Strings.text(R.string.ui_create_a_room_or_join_with_a), ignoreCase = true)
     ) {
         ""
     } else {
@@ -208,16 +201,16 @@ fun SharyRoomParticipantsStrip(
             }
 
             val baseName = if (isMe) {
-                localProfile.displayName.ifBlank { "Вы" }
+                localProfile.displayName.ifBlank { Strings.text(R.string.ui_you) }
             } else {
                 extendedRoom.resolveDisplayName(device)
             }
 
             val labelText = when {
                 isMe && device.role == RoomRole.ADMIN ->
-                    if (localProfile.displayName.isBlank()) "Вы (Хост)" else "$baseName (Хост)"
+                    if (localProfile.displayName.isBlank()) Strings.text(R.string.ui_you_host) else Strings.text(R.string.ui_host, baseName)
                 isMe && device.role == RoomRole.MODERATOR ->
-                    if (localProfile.displayName.isBlank()) "Вы (Подадмин)" else "$baseName (Подадмин)"
+                    if (localProfile.displayName.isBlank()) Strings.text(R.string.ui_you_moderator) else Strings.text(R.string.ui_moderator, baseName)
                 else -> baseName
             }
 
@@ -293,7 +286,7 @@ fun SharyRoomParticipantsStrip(
                                 .size(SharyDimens.RoomParticipantBadgeSize)
                                 .clip(CircleShape)
                                 .background(surfaces.playerAccent)
-                                .border(SharyComic.ContourThin, surfaces.onAccent.copy(alpha = 0.32f), CircleShape)
+                                .inkBorder(SharyComic.ContourThin, surfaces.onAccent.copy(alpha = 0.32f), CircleShape)
                                 .clickable { onParticipantAvatarClick(device) },
                             contentAlignment = Alignment.Center
                         ) {
@@ -313,7 +306,7 @@ fun SharyRoomParticipantsStrip(
                                     if (canKick) surfaces.playerAccent
                                     else surfaces.playerAccent.copy(alpha = 0.55f)
                                 )
-                                .border(SharyComic.ContourThin, surfaces.onAccent.copy(alpha = 0.26f), CircleShape)
+                                .inkBorder(SharyComic.ContourThin, surfaces.onAccent.copy(alpha = 0.26f), CircleShape)
                                 .clickable { onParticipantKickBadgeClick(device) },
                             contentAlignment = Alignment.Center
                         ) {
@@ -329,22 +322,10 @@ fun SharyRoomParticipantsStrip(
 
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                        .drawWithContent {
-                            drawContent()
-                            drawRect(
-                                brush = Brush.horizontalGradient(
-                                    0.0f to Color.Black,
-                                    0.78f to Color.Black,
-                                    1.0f to Color.Transparent
-                                ),
-                                blendMode = BlendMode.DstIn
-                            )
-                        },
+                        .fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
+                    Text(modifier = Modifier.songMarquee(),
                         text = labelText,
                         color = surfaces.textPrimary.copy(
                             alpha = if (isMe || device.role == RoomRole.ADMIN) 0.92f else 0.76f
@@ -352,7 +333,6 @@ fun SharyRoomParticipantsStrip(
                         fontSize = 11.sp,
                         maxLines = 1,
                         softWrap = false,
-                        overflow = TextOverflow.Clip,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -374,7 +354,7 @@ fun SharyRoomMiddleContent(
     positionMsFlow: StateFlow<Long>,
     durationMsFlow: StateFlow<Long>,
     onPlayRoomSong: (Song) -> Unit,
-    onDownloadAndPlayRoomTrack: (RoomTrack) -> Unit,
+    onDownloadRoomTrack: (RoomTrack, Boolean) -> Unit,
     onShareSongToRoom: (Song) -> Unit,
     onAddNewSongsToRoomClick: () -> Unit,
     onSeekRoomSong: (Song, Long) -> Unit,
@@ -418,7 +398,7 @@ fun SharyRoomMiddleContent(
                     positionMsFlow = positionMsFlow,
                     durationMsFlow = durationMsFlow,
                     onPlayRoomSong = onPlayRoomSong,
-                    onDownloadAndPlayRoomTrack = onDownloadAndPlayRoomTrack,
+                    onDownloadRoomTrack = onDownloadRoomTrack,
                     onShareSongToRoom = onShareSongToRoom,
                     onAddNewSongsToRoomClick = onAddNewSongsToRoomClick,
                     onSeekRoomSong = onSeekRoomSong,
@@ -450,8 +430,8 @@ fun SharyRoomMiddleContent(
                     .align(Alignment.BottomCenter)
                     .padding(horizontal = 16.dp, vertical = 10.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(surfaces.dialogFill)
-                    .border(SharyComic.ContourThin, surfaces.dialogBorder, RoundedCornerShape(12.dp))
+                    .background(surfaces.dialogFill.copy(alpha = 0.88f))
+                    .inkBorder(SharyComic.ContourThin, surfaces.dialogBorder, RoundedCornerShape(12.dp))
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) {
                 Text(
@@ -526,7 +506,7 @@ private fun SharyRoomLobbyView(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Совместное прослушивание",
+                text = Strings.text(R.string.ui_listen_together),
                 color = surfaces.textPrimary,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
@@ -541,13 +521,13 @@ private fun SharyRoomLobbyView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .background(surfaces.songRowFill)
-                        .border(SharyComic.ContourThin, surfaces.songRowBorder, RoundedCornerShape(18.dp))
+                        .background(surfaces.songRowFill.copy(alpha = 0.88f))
+                        .inkBorder(SharyComic.ContourThin, surfaces.songRowBorder, RoundedCornerShape(18.dp))
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Пароль комнаты (необязательно):",
+                        text = Strings.text(R.string.ui_room_password_optional),
                         color = surfaces.textSecondary,
                         fontSize = 12.sp
                     )
@@ -555,7 +535,7 @@ private fun SharyRoomLobbyView(
                     MonochromeTextField(
                         value = createPassword,
                         onValueChange = { createPassword = it.take(32) },
-                        placeholder = "Пароль комнаты",
+                        placeholder = Strings.text(R.string.ui_room_password),
                         isPasswordField = true,
                         isPasswordVisible = isCreatePasswordVisible,
                         onTogglePasswordVisibility = {
@@ -576,7 +556,7 @@ private fun SharyRoomLobbyView(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "Изначально музыкой могут управлять только админы",
+                            text = Strings.text(R.string.ui_initially_only_admins_can_control_the_music),
                             color = surfaces.textSecondary,
                             fontSize = 11.sp
                         )
@@ -599,7 +579,7 @@ private fun SharyRoomLobbyView(
                     }
                     .clip(RoundedCornerShape(18.dp))
                     .background(surfaces.playerAccent)
-                    .border(SharyComic.ContourThin, surfaces.textPrimary.copy(alpha = 0.24f), RoundedCornerShape(18.dp))
+                    .inkBorder(SharyComic.ContourThin, surfaces.textPrimary.copy(alpha = 0.24f), RoundedCornerShape(18.dp))
                     .clickable(
                         interactionSource = createInteraction,
                         indication = null
@@ -624,7 +604,7 @@ private fun SharyRoomLobbyView(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Создать комнату",
+                    text = Strings.text(R.string.ui_create_room),
                     color = surfaces.onAccent,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
@@ -646,7 +626,7 @@ private fun SharyRoomLobbyView(
                     .background(surfaces.songRowBorder)
             )
             Text(
-                text = "или войти по коду",
+                text = Strings.text(R.string.ui_or_join_with_a_code),
                 color = surfaces.textSecondary,
                 fontSize = 12.sp
             )
@@ -674,7 +654,7 @@ private fun SharyRoomLobbyView(
                         .filter { it in FirebaseConfig.ROOM_CHARACTERS }
                         .take(FirebaseConfig.ROOM_CODE_LENGTH)
                 },
-                placeholder = "6-значный код комнаты (например AB3K9P)",
+                placeholder = Strings.text(R.string.ui_6_character_room_code_e_g_ab3k9p),
                 isPasswordField = false,
                 capitalize = true,
                 imeAction = ImeAction.Next,
@@ -684,7 +664,7 @@ private fun SharyRoomLobbyView(
             MonochromeTextField(
                 value = joinPassword,
                 onValueChange = { joinPassword = it.take(32) },
-                placeholder = "Пароль комнаты (если установлен)",
+                placeholder = Strings.text(R.string.ui_room_password_if_set),
                 isPasswordField = true,
                 isPasswordVisible = isJoinPasswordVisible,
                 onTogglePasswordVisibility = {
@@ -730,7 +710,7 @@ private fun SharyRoomLobbyView(
                         if (canJoin) surfaces.playerAccent
                         else surfaces.songRowFill
                     )
-                    .border(
+                    .inkBorder(
                         width = SharyComic.ContourThin,
                         color = if (canJoin) surfaces.textPrimary.copy(alpha = 0.28f) else surfaces.songRowBorder,
                         shape = RoundedCornerShape(24.dp)
@@ -754,7 +734,7 @@ private fun SharyRoomLobbyView(
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = "Войти в комнату",
+                    text = Strings.text(R.string.ui_join_room),
                     color = contentTint,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
@@ -783,8 +763,8 @@ private fun MonochromeTextField(
             .fillMaxWidth()
             .height(44.dp)
             .comicShadow(shape).clip(shape)
-            .background(surfaces.fieldFill)
-            .border(SharyComic.ContourThin, surfaces.fieldBorder, shape)
+            .background(surfaces.fieldFill.copy(alpha = 0.88f))
+            .inkBorder(SharyComic.ContourThin, surfaces.fieldBorder, shape)
             .padding(start = 14.dp, end = if (isPasswordField) 6.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -793,12 +773,11 @@ private fun MonochromeTextField(
             contentAlignment = Alignment.CenterStart
         ) {
             if (value.isEmpty()) {
-                Text(
+                Text(modifier = Modifier.songMarquee(),
                     text = placeholder,
                     color = surfaces.textSecondary,
                     fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 1
                 )
             }
             BasicTextField(
@@ -870,7 +849,7 @@ private fun SharyActiveRoomPlayerView(
     positionMsFlow: StateFlow<Long>,
     durationMsFlow: StateFlow<Long>,
     onPlayRoomSong: (Song) -> Unit,
-    onDownloadAndPlayRoomTrack: (RoomTrack) -> Unit,
+    onDownloadRoomTrack: (RoomTrack, Boolean) -> Unit,
     onShareSongToRoom: (Song) -> Unit,
     onAddNewSongsToRoomClick: () -> Unit,
     onSeekRoomSong: (Song, Long) -> Unit,
@@ -893,7 +872,7 @@ private fun SharyActiveRoomPlayerView(
     // Настройка автозагрузки: когда включена, полученные из комнаты песни автоматически
     // подгружаются в библиотеку устройства и не ждут нажатия значка получения файла.
     val autoDownloadEnabled = autoDownloadRoomTracks
-    val requestedAutoDownloads = remember { mutableSetOf<String>() }
+    val requestedAutoDownloads = remember(connectionManager.currentRoomCode, autoDownloadEnabled) { mutableSetOf<String>() }
 
     var isRoomSearchOpen by rememberSaveable { mutableStateOf(false) }
     var roomSearchQuery by rememberSaveable { mutableStateOf("") }
@@ -911,6 +890,7 @@ private fun SharyActiveRoomPlayerView(
     )
 
     LaunchedEffect(isRoomSearchOpen) {
+        if (!isRoomSearchOpen) roomSearchQuery = ""
         onSearchExpandedChange(isRoomSearchOpen)
     }
     LaunchedEffect(forceSearchClosed) {
@@ -978,9 +958,13 @@ private fun SharyActiveRoomPlayerView(
         list
     }
 
-    var pendingAutoPlaySong by remember { mutableStateOf<Song?>(null) }
+    if (extendedRoom.hasPendingChatAlert || plateItems.any { it.localSong == null || it.roomTrack == null }) {
+        MiniPlatePulseClock.keepRunning()
+    }
 
-    LaunchedEffect(roomTracksSnapshot.size, connectionManager.isBusy, pendingAutoPlaySong?.id) {
+    var pendingAutoPlaySong by remember(connectionManager.currentRoomCode) { mutableStateOf<Song?>(null) }
+
+    LaunchedEffect(roomTracksSnapshot, connectionManager.isBusy, pendingAutoPlaySong?.id) {
         val target = pendingAutoPlaySong ?: return@LaunchedEffect
         val uploaded = roomTracksSnapshot.any {
             it.id == target.id ||
@@ -995,7 +979,7 @@ private fun SharyActiveRoomPlayerView(
 
     // Автозагрузка треков комнаты (если включена в личных настройках и мы не админ):
     // каждый новый трек с сервера скачивается один раз и появляется в правом слайдере как готовый к прослушиванию
-    LaunchedEffect(roomTracksSnapshot.size, autoDownloadEnabled, connectionManager.isBusy) {
+    LaunchedEffect(roomTracksSnapshot, autoDownloadEnabled, connectionManager.isBusy) {
         if (!autoDownloadEnabled || connectionManager.isBusy) return@LaunchedEffect
         if (connectionManager.canControlPlayback()) return@LaunchedEffect
 
@@ -1007,7 +991,7 @@ private fun SharyActiveRoomPlayerView(
             }
             if (hasLocal || rt.id in requestedAutoDownloads) continue
             requestedAutoDownloads.add(rt.id)
-            onDownloadAndPlayRoomTrack(rt)
+            onDownloadRoomTrack(rt, false)
             break
         }
     }
@@ -1060,7 +1044,7 @@ private fun SharyActiveRoomPlayerView(
     val headerTitle = headerSong?.title
         ?: headerRoomTrack?.title
         ?: displayedPlate?.title
-        ?: "Добавьте песню кнопкой «+»"
+        ?: Strings.text(if (canShare) R.string.ui_use_to_add_a_song else R.string.room_no_tracks)
 
     val headerMeta = headerSong?.let { metadataMap[it.id] }
     val fallbackDurMs = headerMeta?.durationMs ?: headerSong?.durationMs ?: 0L
@@ -1075,7 +1059,7 @@ private fun SharyActiveRoomPlayerView(
     }
 
     var scratchPreviewMs by remember(headerSong?.id, headerTitle) { mutableStateOf<Long?>(null) }
-    val vinylRotationDeg = remember { mutableFloatStateOf(0f) }
+    val motion = rememberVinylMotion(headerSong?.id ?: headerTitle)
 
     val shownPosMs = when {
         scratchPreviewMs != null -> scratchPreviewMs!!.coerceIn(0L, max(totalDurMs, scratchPreviewMs!!))
@@ -1123,10 +1107,12 @@ private fun SharyActiveRoomPlayerView(
         }
     }
 
-    val rightSliderColumnWidth = 124.dp
+    val rightSliderColumnWidth = 116.dp
 
     // Отфильтрованный по строке поиска список плашек для горизонтального слайдера в режиме поиска
+    var shuffleSeed by remember { mutableIntStateOf(0) }
     val searchFilteredItems = remember(
+        shuffleSeed,
         plateItems,
         roomSearchQuery,
         roomSortModeName,
@@ -1136,17 +1122,17 @@ private fun SharyActiveRoomPlayerView(
         val filtered = if (q.isEmpty()) {
             plateItems
         } else {
-            plateItems.filter { it.title.contains(q, ignoreCase = true) }
+            plateItems.filter { it.title.matchesTrack(q) }
         }
         val sorted = when (roomSortMode) {
             SongSortMode.DATE_DESC -> filtered.sortedByDescending {
-                metadataMap[it.localSong?.id]?.addedTimestampMs ?: 0L
+                it.roomTrack?.addedAt ?: metadataMap[it.localSong?.id]?.addedTimestampMs ?: 0L
             }
             SongSortMode.TITLE_ASC -> filtered.sortedWith { first, second ->
                 compareSharySongTitles(first.title, second.title)
             }
         }
-        sorted
+        if (shuffleSeed == 0) sorted else sorted.shuffled(kotlin.random.Random(shuffleSeed))
     }
 
     val roomSearchPagerState = rememberPagerState(
@@ -1154,29 +1140,45 @@ private fun SharyActiveRoomPlayerView(
         pageCount = { max(searchFilteredItems.size, 1) }
     )
 
+    LaunchedEffect(isRoomSearchOpen, searchFilteredItems) {
+        if (isRoomSearchOpen && searchFilteredItems.isNotEmpty()) {
+            val index = searchFilteredItems.indexOfFirst { it.id == displayedPlate?.id }
+            roomSearchPagerState.scrollToPage(index.coerceAtLeast(0))
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         // ЕДИНАЯ СЦЕНА: при обычном прослушивании — пластинка слева и вертикальный слайдер справа,
         // в режиме поиска — сверху строка поиска и сортировка, пластинка «ложится» вниз, а песни идут вбок.
         Column(modifier = Modifier.fillMaxSize()) {
 
             if (isRoomSearchOpen) {
-                RoomSearchHeaderBar(
-                    query = roomSearchQuery,
-                    onQueryChange = { roomSearchQuery = it },
-                    onClose = { isRoomSearchOpen = false },
-                    sortMode = roomSortMode,
-                    onSelectSortMode = { roomSortModeName = it.name },
-                    onSetCoverArtClick = {
-                        val targetSong = headerSong
-                        if (targetSong != null) {
-                            onSetCoverArtClick(targetSong)
-                        } else {
-                            extendedRoom.toastNotice = "Сначала выберите песню для обложки"
+                Column(Modifier.fillMaxWidth().padding(start = 14.dp, top = 12.dp, end = 64.dp)) {
+                    val cycle = {
+                        shuffleSeed = 0
+                        roomSortModeName = roomSortMode.nextSafe().name
+                    }
+                    MergedSearchHeaderBar(
+                        query = roomSearchQuery,
+                        onQueryChange = { roomSearchQuery = it },
+                        onSubmitQuery = {},
+                        sortMode = roomSortMode,
+                        onCycleSortMode = cycle,
+                        placeholder = Strings.text(R.string.ui_search_music_in_the_room)
+                    )
+                    Row(Modifier.fillMaxWidth().padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SharyComicChip(Modifier.weight(1.35f), onClick = cycle) {
+                            MarqueeLabel(Strings.text(roomSortMode.labelResId), surfaces.textPrimary, Modifier.padding(horizontal = 8.dp))
                         }
-                    },
-                    onAddMusicClick = onAddNewSongsToRoomClick
-                )
-            } else if (!isRoomSearchOpen) {
+                        SharyComicChip(Modifier.weight(1f), onClick = { shuffleSeed++ }) {
+                            Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                SharyShuffleIcon(surfaces.textPrimary, Modifier.size(17.dp))
+                                MarqueeLabel(Strings.text(R.string.ui_shuffle), surfaces.textPrimary, Modifier.padding(start = 4.dp))
+                            }
+                        }
+                    }
+                }
+            } else {
                 // 1. ШАПКА С НАЗВАНИЕМ И ТАЙМЛАЙНАМИ
                 Column(
                     modifier = Modifier
@@ -1184,7 +1186,7 @@ private fun SharyActiveRoomPlayerView(
                         .padding(start = 18.dp, top = 12.dp, end = 66.dp)
                 ) {
                     // Длинные названия бегут справа налево той же скоростью, что и в карточках музыки
-                    RightToLeftFadingSongTitle(
+                    MarqueeLabel(
                         title = headerTitle,
                         textColor = surfaces.textPrimary,
                         fontSize = 19.sp,
@@ -1233,7 +1235,7 @@ private fun SharyActiveRoomPlayerView(
 
                     if (connectionManager.isBusy && connectionManager.progressText.isNotBlank()) {
                         Spacer(modifier = Modifier.height(2.dp))
-                        RightToLeftFadingSongTitle(
+                        MarqueeLabel(
                             title = connectionManager.progressText,
                             textColor = surfaces.textSecondary,
                             fontSize = 11.sp,
@@ -1254,19 +1256,23 @@ private fun SharyActiveRoomPlayerView(
                     if (searchFilteredItems.isEmpty()) {
                         Text(
                             text = if (roomSearchQuery.isBlank()) {
-                                "В комнате пока нет музыки"
+                                Strings.text(R.string.ui_no_music_in_this_room_yet)
                             } else {
-                                "Ничего не найдено"
+                                Strings.text(R.string.ui_no_results)
                             },
                             color = surfaces.textSecondary,
                             fontSize = 12.sp
                         )
                     } else {
-                        val plateSize = SharyDimens.PlayerMiniPlateSize
+                        val plateSize = (maxHeight - 38.dp).coerceIn(60.dp, plateSizeFor(maxWidth))
                         val pageSlotSize = plateSize + SharyComic.ShadowOffset * 2
                         HorizontalPager(
                             state = roomSearchPagerState,
-                            contentPadding = PaddingValues(horizontal = 26.dp),
+                            contentPadding = PaddingValues(
+                                start = ((maxWidth - pageSlotSize) / 2).coerceAtLeast(0.dp),
+                                end = ((maxWidth - pageSlotSize) / 2).coerceAtLeast(0.dp),
+                                top = 20.dp, bottom = 8.dp
+                            ),
                             pageSize = PageSize.Fixed(pageSlotSize),
                             pageSpacing = 12.dp,
                             verticalAlignment = Alignment.CenterVertically,
@@ -1274,36 +1280,30 @@ private fun SharyActiveRoomPlayerView(
                         ) { page ->
                             val item = searchFilteredItems.getOrNull(page) ?: return@HorizontalPager
                             Box(
-                                modifier = Modifier.size(pageSlotSize),
-                                contentAlignment = Alignment.TopCenter
+                                modifier = Modifier.size(pageSlotSize).graphicsLayer {
+                                    val distance = abs(page - roomSearchPagerState.currentPage - roomSearchPagerState.currentPageOffsetFraction)
+                                    translationY = -14.dp.toPx() * (1f - distance.coerceIn(0f, 1f))
+                                },
+                                contentAlignment = Alignment.Center
                             ) {
-                            RoomSearchPlateCard(
-                                item = item,
-                                metadata = item.localSong?.let { metadataMap[it.id] },
-                                isSelected = item.id == browsedPlateId,
-                                onPlay = {
-                                    browsedPlateId = item.id
-                                    when {
-                                        item.roomTrack != null && item.localSong != null ->
-                                            onPlayRoomSong(item.localSong)
-                                        item.roomTrack != null ->
-                                            onDownloadAndPlayRoomTrack(item.roomTrack)
-                                        item.localSong != null && connectionManager.canShareMusic() -> {
-                                            pendingAutoPlaySong = item.localSong
-                                            onShareSongToRoom(item.localSong)
-                                        }
-                                        else -> extendedRoom.toastNotice =
-                                            "Отправлять свои песни в комнату могут только админы"
-                                    }
-                                }
-                            )
-                                // Стрелка вверх НАД плашкой поиска — добавление музыки
-                                RoomPlateAddMusicArrow(
-                                    onClick = {
-                                        if (connectionManager.canShareMusic()) {
-                                            onAddNewSongsToRoomClick()
-                                        } else {
-                                            extendedRoom.toastNotice = "Добавлять песни в комнату могут только админы"
+                                RoomSearchPlateCard(
+                                    plateSize = plateSize,
+                                    item = item,
+                                    metadata = item.localSong?.let { metadataMap[it.id] },
+                                    isSelected = item.id == browsedPlateId,
+                                    onPlay = {
+                                        browsedPlateId = item.id
+                                        when {
+                                            item.roomTrack != null && item.localSong != null ->
+                                                onPlayRoomSong(item.localSong)
+                                            item.roomTrack != null ->
+                                                onDownloadRoomTrack(item.roomTrack, true)
+                                            item.localSong != null && connectionManager.canShareMusic() -> {
+                                                pendingAutoPlaySong = item.localSong
+                                                onShareSongToRoom(item.localSong)
+                                            }
+                                            else -> extendedRoom.toastNotice =
+                                                Strings.text(R.string.ui_only_admins_can_share_songs_in_this)
                                         }
                                     }
                                 )
@@ -1314,83 +1314,76 @@ private fun SharyActiveRoomPlayerView(
             }
 
             if (isRoomSearchOpen) {
-                // Название и таймлайн в режиме поиска лишь слегка «съезжают» вниз, к лежащей пластинке
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 32.dp, end = 32.dp, top = 4.dp)
-                ) {
-                    Box(
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                            .drawWithContent {
-                                drawContent()
-                                drawRect(
-                                    brush = Brush.horizontalGradient(
-                                        0.0f to Color.Transparent,
-                                        0.10f to Color.Black,
-                                        0.90f to Color.Black,
-                                        1.0f to Color.Transparent
-                                    ),
-                                    blendMode = BlendMode.DstIn
-                                )
-                            },
-                        contentAlignment = Alignment.CenterStart
+                            .weight(1f).padding(start = 16.dp, end = 8.dp, top = 4.dp)
                     ) {
-                        RightToLeftFadingSongTitle(
-                            title = headerTitle,
-                            textColor = surfaces.textPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.fillMaxWidth().height(19.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = formatSongDuration(shownPosMs),
-                            color = surfaces.textPrimary.copy(alpha = 0.82f),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = "/",
-                            color = surfaces.textSecondary.copy(alpha = 0.6f),
-                            fontSize = 11.sp
-                        )
-                        Text(
-                            text = formatSongDuration(totalDurMs),
-                            color = surfaces.textSecondary,
-                            fontSize = 11.sp
-                        )
-                        if (canShowDownloadIcon) {
-                            RoomLibraryStateButton(
-                                isAlreadySaved = isAlreadyInUserLibrary,
-                                onClick = {
-                                    if (isAlreadyInUserLibrary) {
-                                        onRemoveRoomTrackFromLibrary(headerRoomTrack, headerSong)
-                                    } else {
-                                        onSaveRoomTrackToLibrary(headerRoomTrack, headerSong)
-                                    }
-                                }
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            MarqueeLabel(
+                                title = headerTitle,
+                                textColor = surfaces.textPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.fillMaxWidth().height(19.dp)
                             )
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = formatSongDuration(shownPosMs),
+                                color = surfaces.textPrimary.copy(alpha = 0.82f),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "/",
+                                color = surfaces.textSecondary.copy(alpha = 0.6f),
+                                fontSize = 11.sp
+                            )
+                            Text(
+                                text = formatSongDuration(totalDurMs),
+                                color = surfaces.textSecondary,
+                                fontSize = 11.sp
+                            )
+                            if (canShowDownloadIcon) {
+                                RoomLibraryStateButton(
+                                    isAlreadySaved = isAlreadyInUserLibrary,
+                                    onClick = {
+                                        if (isAlreadyInUserLibrary) {
+                                            onRemoveRoomTrackFromLibrary(headerRoomTrack, headerSong)
+                                        } else {
+                                            onSaveRoomTrackToLibrary(headerRoomTrack, headerSong)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    if (headerSong != null) {
+                        Box(Modifier.size(44.dp).clickable(onClickLabel = Strings.text(R.string.cover_action)) { onSetCoverArtClick(headerSong) }, contentAlignment = Alignment.Center) {
+                            SharyPicturePlusIcon(surfaces.textPrimary, Modifier.size(22.dp))
+                        }
+                    }
+                    if (canShare) {
+                        Box(Modifier.size(44.dp).clickable(onClickLabel = Strings.text(R.string.action_add_songs)) { onAddNewSongsToRoomClick() }, contentAlignment = Alignment.Center) {
+                            SharyMusicAddIcon(surfaces.textPrimary, Modifier.size(22.dp))
                         }
                     }
                 }
             }
 
-            // 2. НИЖНЯЯ ЧАСТЬ ОКНА: полупластинка.
-            //    - обычный режим: большая половина пластинки занимает всё окно и слайдер песен справа;
-            //    - режим поиска: пластинка «ложится» вниз окна, полукруг направлен вверх и слегка уменьшается,
-            //      а над ней идёт горизонтальный слайдер названий песен.
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f - 0.14f * searchTransition)
+                    .weight(1f + 0.7f * searchTransition)
                     .clipToBounds()
             ) {
                 val density = LocalDensity.current
@@ -1401,21 +1394,24 @@ private fun SharyActiveRoomPlayerView(
                 val arcGapPx = with(density) { 9.dp.toPx() }
                 val edgeMarginPx = with(density) { 8.dp.toPx() }
 
-                val maxRadiusByHeight = (stageH * 0.48f) - arcGapPx
+                val maxRadiusByHeight = (stageH * 0.43f) - arcGapPx
                 val maxRadiusByWidth = ((stageW - rightColPx - arcGapPx - edgeMarginPx) / 1.16f)
                 val discRadiusPx = min(maxRadiusByHeight, maxRadiusByWidth).coerceAtLeast(60f)
 
                 // В обычном режиме пластинка прижата влево («половина»), в режиме поиска —
                 // «переворачивается» вниз окна по центру и УВЕЛИЧИВАЕТСЯ (по референсу),
                 // ползунок-дуга поворачивается вместе с ней.
-                val targetSearchRadiusPx = min(discRadiusPx * 1.14f, stageW * 0.47f)
+                val targetSearchRadiusPx = min(
+                    (stageH - arcGapPx * 2) / 1.24f,
+                    stageW * 0.5f - arcGapPx * 2
+                ).coerceAtLeast(8f)
                 val searchDiscRadiusPx = discRadiusPx +
                     (targetSearchRadiusPx - discRadiusPx) * searchTransition
                 val normalVinylCx = discRadiusPx * 0.16f
                 val vinylCx = normalVinylCx + (stageW * 0.5f - normalVinylCx) * searchTransition
                 // Пластинка плавно «ложится» к нижнему краю при открытии поиска.
-                val normalVinylCy = stageH * 0.49f
-                val targetVinylCy = stageH - searchDiscRadiusPx * 0.62f
+                val normalVinylCy = stageH * 0.46f
+                val targetVinylCy = stageH - searchDiscRadiusPx * 0.24f
                 val vinylCy = normalVinylCy + (targetVinylCy - normalVinylCy) * searchTransition
                 val arcRadiusPx = searchDiscRadiusPx + arcGapPx
 
@@ -1426,7 +1422,8 @@ private fun SharyActiveRoomPlayerView(
                     canControlSeek = connectionManager.canControlPlayback() && headerSong != null,
                     totalDurationMs = totalDurMs,
                     currentProgressFraction = progressFraction,
-                    rotationDeg = vinylRotationDeg,
+                    motion = motion,
+                    searchProgress = searchTransition,
                     vinylCx = vinylCx,
                     vinylCy = vinylCy,
                     discRadiusPx = searchDiscRadiusPx,
@@ -1437,7 +1434,7 @@ private fun SharyActiveRoomPlayerView(
                         if (song != null && connectionManager.canControlPlayback()) {
                             onSeekRoomSong(song, targetMs)
                         } else if (!connectionManager.canControlPlayback()) {
-                            extendedRoom.toastNotice = "Перематывать музыку могут только админы"
+                            extendedRoom.toastNotice = Strings.text(R.string.ui_only_admins_can_seek)
                         }
                     },
                     modifier = Modifier.fillMaxSize()
@@ -1446,161 +1443,151 @@ private fun SharyActiveRoomPlayerView(
         }
 
         if (!isRoomSearchOpen) {
-        // 2. ПРАВАЯ КОЛОНКА: ВЕРТИКАЛЬНЫЙ СЛАЙДЕР ПЕСЕН НАД ЗНАЧКАМИ "+" И "♡"
-        // Слайдер пропадает сверху перед названием/уголком чата и снизу перед значками "+" и "♡"
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .width(rightSliderColumnWidth)
-                .fillMaxHeight()
-                .padding(top = 52.dp, bottom = 10.dp, end = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            BoxWithConstraints(
+            // 2. ПРАВАЯ КОЛОНКА: ВЕРТИКАЛЬНЫЙ СЛАЙДЕР ПЕСЕН НАД ЗНАЧКАМИ "+" И "♡"
+            // Слайдер пропадает сверху перед названием/уголком чата и снизу перед значками "+" и "♡"
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
+                    .align(Alignment.BottomEnd)
+                    .width(rightSliderColumnWidth)
+                    .fillMaxHeight()
+                    .padding(top = 64.dp, bottom = 68.dp, end = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (plateItems.isNotEmpty()) {
-                    val density = LocalDensity.current
-                    val plateSize = SharyDimens.RoomMiniPlateSize
-                    // Each page gets a transparent gutter around its card so the hard shadow remains
-                    // rounded instead of being clipped to the pager's square page bounds.
-                    val pageSlotSize = plateSize + SharyComic.ShadowOffset * 2
-                    val pageSlotPx = with(density) { pageSlotSize.toPx() }
-                    val sliderHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
-                    val verticalPad = with(density) {
-                        ((sliderHeightPx - pageSlotPx) / 2f).coerceAtLeast(0f).toDp()
-                    }
-
-                    VerticalPager(
-                        state = pagerState,
-                        contentPadding = PaddingValues(vertical = verticalPad),
-                        pageSize = PageSize.Fixed(pageSlotSize),
-                        pageSpacing = 12.dp,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.fillMaxSize()
-                    ) { page ->
-                        val item = plateItems.getOrNull(page) ?: return@VerticalPager
-                        val itemMeta = item.localSong?.let { metadataMap[it.id] }
-                        val isCentered = pagerState.currentPage == page
-                        val isActiveTrack = (item.localSong != null && item.localSong.id == currentSongId) ||
-                            item.id == currentSongId
-
-                        // Статус карточки: отправлена ли песня на сервер комнаты и получен ли файл
-                        val plateBadge = when {
-                            item.roomTrack == null -> MiniPlateBadge.UPLOAD_PENDING
-                            item.localSong == null -> MiniPlateBadge.RECEIVING
-                            else -> MiniPlateBadge.IN_ROOM
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (plateItems.isNotEmpty()) {
+                        val density = LocalDensity.current
+                        val plateSize = SharyDimens.RoomMiniPlateSize
+                        // Each page gets a transparent gutter around its card so the hard shadow remains
+                        // rounded instead of being clipped to the pager's square page bounds.
+                        val pageSlotSize = plateSize + SharyComic.ShadowOffset * 2
+                        val pageSlotPx = with(density) { pageSlotSize.toPx() }
+                        val sliderHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+                        val verticalPad = with(density) {
+                            ((sliderHeightPx - pageSlotPx) / 2f).coerceAtLeast(0f).toDp()
                         }
 
-                        Box(
-                            modifier = Modifier.size(pageSlotSize),
-                            contentAlignment = Alignment.TopCenter
-                        ) {
-                        MiniSongPlateCard(
-                            title = item.title,
-                            coverBitmap = itemMeta?.coverBitmap,
-                            isCentered = isCentered,
-                            isPlayingPlate = isActiveTrack && isPlaying,
-                            badge = plateBadge,
-                            showStatusOverlay = true,
-                            onClick = {
-                                browsedPlateId = item.id
-                                if (pagerState.currentPage != page) {
-                                    coroutineScope.launch {
-                                        programmaticScrollCount += 1
-                                        try {
-                                            pagerState.animateScrollToPage(page)
-                                        } finally {
-                                            programmaticScrollCount = (programmaticScrollCount - 1).coerceAtLeast(0)
+                        VerticalPager(
+                            state = pagerState,
+                            contentPadding = PaddingValues(vertical = verticalPad),
+                            pageSize = PageSize.Fixed(pageSlotSize),
+                            pageSpacing = 12.dp,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.fillMaxSize()
+                        ) { page ->
+                            val item = plateItems.getOrNull(page) ?: return@VerticalPager
+                            val itemMeta = item.localSong?.let { metadataMap[it.id] }
+                            val isCentered = pagerState.currentPage == page
+                            val isActiveTrack = (item.localSong != null && item.localSong.id == currentSongId) ||
+                                item.id == currentSongId
+
+                            // Статус карточки: отправлена ли песня на сервер комнаты и получен ли файл
+                            val plateBadge = when {
+                                item.roomTrack == null -> MiniPlateBadge.UPLOAD_PENDING
+                                item.localSong == null -> MiniPlateBadge.RECEIVING
+                                else -> MiniPlateBadge.NONE
+                            }
+
+                            Box(
+                                modifier = Modifier.size(pageSlotSize),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
+                            MiniSongPlateCard(
+                                title = item.title,
+                                coverBitmap = itemMeta?.coverBitmap,
+                                isCentered = isCentered,
+                                isPlayingPlate = isActiveTrack && isPlaying,
+                                badge = plateBadge,
+                                showStatusOverlay = true,
+                                onClick = {
+                                    browsedPlateId = item.id
+                                    if (pagerState.currentPage != page) {
+                                        coroutineScope.launch {
+                                            programmaticScrollCount += 1
+                                            try {
+                                                pagerState.animateScrollToPage(page)
+                                            } finally {
+                                                programmaticScrollCount = (programmaticScrollCount - 1).coerceAtLeast(0)
+                                            }
                                         }
                                     }
-                                }
 
-                                if (connectionManager.isBusy) {
-                                    extendedRoom.toastNotice = "Дождитесь завершения текущей передачи..."
-                                    return@MiniSongPlateCard
-                                }
+                                    if (connectionManager.isBusy) {
+                                        extendedRoom.toastNotice = Strings.text(R.string.ui_wait_for_the_current_transfer_to_finish)
+                                        return@MiniSongPlateCard
+                                    }
 
-                                // Не-админ нажатием на карточку «принимает» песню к себе:
-                                // файл скачивается из комнаты, и только после этого её можно слушать.
-                                // Если автозагрузка включена, файл к этому моменту уже локально.
-                                if (item.roomTrack != null) {
-                                    val localMatch = item.localSong ?: allLoadedSongs.firstOrNull {
-                                        it.id == item.roomTrack.id ||
-                                            SongDuplicateGuard.normalizeSongTitle(it.title) ==
-                                            SongDuplicateGuard.normalizeSongTitle(item.roomTrack.title)
+                                    // Не-админ нажатием на карточку «принимает» песню к себе:
+                                    // файл скачивается из комнаты, и только после этого её можно слушать.
+                                    // Если автозагрузка включена, файл к этому моменту уже локально.
+                                    if (item.roomTrack != null) {
+                                        val localMatch = item.localSong ?: allLoadedSongs.firstOrNull {
+                                            it.id == item.roomTrack.id ||
+                                                SongDuplicateGuard.normalizeSongTitle(it.title) ==
+                                                SongDuplicateGuard.normalizeSongTitle(item.roomTrack.title)
+                                        }
+                                        if (localMatch != null) {
+                                            onPlayRoomSong(localMatch)
+                                        } else {
+                                            onDownloadRoomTrack(item.roomTrack, true)
+                                        }
+                                    } else if (item.localSong != null && connectionManager.canShareMusic()) {
+                                        pendingAutoPlaySong = item.localSong
+                                        onShareSongToRoom(item.localSong)
+                                    } else if (item.localSong != null) {
+                                        // Своя песня не из комнаты: синхронизация с админом отключается,
+                                        // слушаем независимо (вернуться можно повторным нажатием SYNC)
+                                        if (isSyncListeningEnabled) {
+                                            onToggleSyncListening()
+                                        }
+                                        onPlayRoomSong(item.localSong)
                                     }
-                                    if (localMatch != null) {
-                                        onPlayRoomSong(localMatch)
-                                    } else {
-                                        onDownloadAndPlayRoomTrack(item.roomTrack)
+                                },
+                                modifier = Modifier
+                                    .size(plateSize)
+                                    .graphicsLayer {
+                                        // Строго прямой вертикальный слайдер без бокового сдвига и без подъёма:
+                                        // только плавное увеличение отцентрованной пластинки!
+                                        val dist = abs(
+                                            (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                                        ).coerceIn(0f, 1.5f)
+                                        val scale = 1.0f - 0.14f * dist
+                                        scaleX = scale
+                                        scaleY = scale
                                     }
-                                } else if (item.localSong != null && connectionManager.canShareMusic()) {
-                                    pendingAutoPlaySong = item.localSong
-                                    onShareSongToRoom(item.localSong)
-                                } else if (item.localSong != null) {
-                                    // Своя песня не из комнаты: синхронизация с админом отключается,
-                                    // слушаем независимо (вернуться можно повторным нажатием SYNC)
-                                    if (isSyncListeningEnabled) {
-                                        onToggleSyncListening()
-                                    }
-                                    onPlayRoomSong(item.localSong)
-                                }
-                            },
-                            modifier = Modifier
-                                .size(plateSize)
-                                .graphicsLayer {
-                                    // Строго прямой вертикальный слайдер без бокового сдвига и без подъёма:
-                                    // только плавное увеличение отцентрованной пластинки!
-                                    val dist = abs(
-                                        (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
-                                    ).coerceIn(0f, 1.5f)
-                                    val scale = 1.0f - 0.14f * dist
-                                    scaleX = scale
-                                    scaleY = scale
-                                }
-                        )
-                            // Стрелка вверх НАД плашкой — быстрое добавление музыки в комнату
-                            // (полупрозрачная, как в простой комнате; обложка не перекрывается)
-                            RoomPlateAddMusicArrow(
-                                onClick = {
-                                    if (connectionManager.canShareMusic()) {
-                                        onAddNewSongsToRoomClick()
-                                    } else {
-                                        extendedRoom.toastNotice = "Добавлять песни в комнату могут только админы"
-                                    }
-                                }
                             )
+                                // (полупрозрачная, как в простой комнате; обложка не перекрывается)
+                            }
                         }
+                    } else {
+                        SharyLogoMark(
+                            primaryColor = surfaces.placeholderLogoPrimary.copy(alpha = 0.28f),
+                            secondaryColor = surfaces.placeholderLogoSecondary.copy(alpha = 0.42f),
+                            modifier = Modifier.size(44.dp)
+                        )
                     }
-                } else {
-                    SharyLogoMark(
-                        primaryColor = surfaces.placeholderLogoPrimary.copy(alpha = 0.28f),
-                        secondaryColor = surfaces.placeholderLogoSecondary.copy(alpha = 0.42f),
-                        modifier = Modifier.size(44.dp)
-                    )
                 }
-            }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            }
 
             // СНИЗУ СПРАВА В ОБЛАСТИ: ЗНАК ПЛЮС (+) И СЕРДЦЕ (♡)
             val favId = headerSong?.id ?: headerRoomTrack?.id
             val isFav = favId != null && favId in favoriteSongIds
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(26.dp, Alignment.CenterHorizontally),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Кружок с лупой: слева от значка добавления музыки (для всех участников)
                 RoomSearchCircleButton(
                     isActive = false,
                     onClick = { isRoomSearchOpen = true },
-                    sizeDp = 34.dp
+                    sizeDp = 42.dp
                 )
 
                 // Значок синхронизации: у всех, кроме единственного главного админа
@@ -1608,66 +1595,66 @@ private fun SharyActiveRoomPlayerView(
                     RoomSyncButton(
                         isSyncEnabled = isSyncListeningEnabled,
                         onClick = onToggleSyncListening,
-                        iconBoxSize = 34.dp
+                        iconBoxSize = 42.dp
                     )
                 }
 
                 // Кнопка "+" добавления новых песен: чёрный круг с белой тенью и чёрным
                 // контуром (в светлой теме — наоборот), чтобы тень читалась на любом фоне
-                val addDesc = stringResource(R.string.action_add_songs)
-                val addInteraction = remember { MutableInteractionSource() }
-                val isAddPressed by addInteraction.collectIsPressedAsState()
-                val addScale = rememberSharyInteractiveScaleState(isPressed = isAddPressed, pressedScale = 1.12f)
+                if (canShare) {
+                    val addDesc = Strings.text(R.string.action_add_songs)
+                    val addInteraction = remember { MutableInteractionSource() }
+                    val isAddPressed by addInteraction.collectIsPressedAsState()
+                    val addScale = rememberSharyInteractiveScaleState(isPressed = isAddPressed, pressedScale = 1.12f)
 
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .graphicsLayer {
-                            val s = addScale.value
-                            scaleX = s
-                            scaleY = s
-                        }
-                        .semantics {
-                            contentDescription = addDesc
-                            role = Role.Button
-                        }
-                        .comicShadow(CircleShape, SharyComic.ShadowOffsetSmall)
-                        .clip(CircleShape)
-                        .background(surfaces.playerAccent)
-                        .border(SharyComic.ContourBold, SharyContour, CircleShape)
-                        .clickable(
-                            interactionSource = addInteraction,
-                            indication = null,
-                            onClick = {
-                                if (connectionManager.canShareMusic()) {
-                                    onAddNewSongsToRoomClick()
-                                } else {
-                                    extendedRoom.toastNotice = "Добавлять песни в комнату могут только админы"
-                                }
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .graphicsLayer {
+                                val s = addScale.value
+                                scaleX = s
+                                scaleY = s
                             }
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    SharyPlusIcon(
-                        tint = surfaces.onAccent,
-                        modifier = Modifier.size(19.dp)
-                    )
+                            .semantics {
+                                contentDescription = addDesc
+                                role = Role.Button
+                            }
+                            .comicShadow(CircleShape, SharyComic.ShadowOffset, Color.White)
+                            .clip(CircleShape)
+                            .background(Color.Black)
+                            .inkBorder(SharyComic.ContourBold, Color.White, CircleShape)
+                            .clickable(
+                                interactionSource = addInteraction,
+                                indication = null,
+                                onClick = {
+                                    if (connectionManager.canShareMusic()) {
+                                        onAddNewSongsToRoomClick()
+                                    } else {
+                                        extendedRoom.toastNotice = Strings.text(R.string.ui_only_admins_can_add_songs_to_this)
+                                    }
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        SharyPlusIcon(
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
                 }
-
                 // Кнопка "♡" избранного: серый круг остаётся, сердце заливается цветом темы
                 SharyHeartButton(
                     isFavorite = isFav,
                     onClick = { if (favId != null) onToggleFavoriteSong(favId) },
                     enabled = favId != null,
-                    diameter = 38.dp,
+                    diameter = 42.dp,
                     iconSize = 20.dp
                 )
             }
         }
-        }
 
-        // 3. ПРАВЫЙ ВЕРХНИЙ УГОЛОК 64.dp С БЕЛЫМ ЗНАЧКОМ ЧАТА
-        RoomChatCornerTriangleButton(
+        // Folded chat corner stays available while browsing tracks.
+        RoomChatCornerButton(
             unreadCount = extendedRoom.unreadChatCount,
             showAlert = extendedRoom.hasPendingChatAlert,
             onClick = onOpenChatClick,
@@ -1678,54 +1665,6 @@ private fun SharyActiveRoomPlayerView(
 }
 
 // Кружок с лупой: включает режим поиска музыки внутри комнаты
-// Полупрозрачная стрелка вверх над плашкой комнаты — быстрое добавление музыки
-// (как в «простой комнате»): маленький кружок над верхним краем плашки,
-// обложка под ним почти не перекрывается.
-@Composable
-private fun RoomPlateAddMusicArrow(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val surfaces = SharyThemeTokens.surfaces
-    val interaction = remember { MutableInteractionSource() }
-    val isPressed by interaction.collectIsPressedAsState()
-    val scaleState = rememberSharyInteractiveScaleState(isPressed = isPressed, pressedScale = 1.16f)
-    val addDesc = stringResource(R.string.action_add_songs)
-
-    Box(
-        modifier = modifier
-            .offset(y = -11.dp)
-            .size(22.dp)
-            .graphicsLayer {
-                val s = scaleState.value
-                scaleX = s
-                scaleY = s
-            }
-            .semantics {
-                contentDescription = addDesc
-                role = Role.Button
-            }
-            .clip(CircleShape)
-            .background(surfaces.songRowFill.copy(alpha = 0.52f))
-            .border(
-                width = SharyComic.ContourThin,
-                color = surfaces.textPrimary.copy(alpha = 0.45f),
-                shape = CircleShape
-            )
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        SharyUpChevronsIcon(
-            tint = surfaces.textPrimary.copy(alpha = 0.72f),
-            modifier = Modifier.size(13.dp)
-        )
-    }
-}
-
 @Composable
 private fun RoomSearchCircleButton(
     isActive: Boolean,
@@ -1741,7 +1680,7 @@ private fun RoomSearchCircleButton(
         isPressed = isPressed,
         pressedScale = 1.12f
     )
-    val searchDesc = stringResource(R.string.action_search)
+    val searchDesc = Strings.text(R.string.action_search)
 
     Box(
         modifier = modifier
@@ -1756,8 +1695,8 @@ private fun RoomSearchCircleButton(
                 role = Role.Button
             }
             .clip(CircleShape)
-            .background(surfaces.songRowFill)
-            .border(SharyComic.ContourThin, surfaces.songRowBorder, CircleShape)
+            .background(surfaces.songRowFill.copy(alpha = 0.88f))
+            .inkBorder(SharyComic.ContourThin, surfaces.songRowBorder, CircleShape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -1809,7 +1748,7 @@ private fun RoomSyncButton(
                 .size(iconBoxSize)
                 .clip(CircleShape)
                 .background(if (isSyncEnabled) surfaces.navSelectionCircleSelected else surfaces.songRowFill)
-                .border(
+                .inkBorder(
                     width = SharyComic.ContourThin,
                     color = if (isSyncEnabled) surfaces.textPrimary.copy(alpha = 0.28f) else surfaces.songRowBorder,
                     shape = CircleShape
@@ -1828,7 +1767,7 @@ private fun RoomSyncButton(
         }
         Spacer(modifier = Modifier.height(1.dp))
         Text(
-            text = "SYNC",
+            text = Strings.text(R.string.sync_label),
             color = if (isSyncEnabled) surfaces.textPrimary.copy(alpha = 0.9f) else surfaces.textSecondary,
             fontSize = 8.sp,
             fontWeight = if (isSyncEnabled) FontWeight.Bold else FontWeight.Normal
@@ -1841,156 +1780,10 @@ private fun RoomSyncButton(
 // Закрытие поиска — кнопка «Комната» в нижней панели или системная «назад».
 // Ниже — сортировка значком (как в поиске на главном экране): только «по дате добавления»
 // и «по алфавиту» (цифры перед буквами); смена режима анимируется справа налево.
-@Composable
-private fun RoomSearchHeaderBar(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onClose: () -> Unit,
-    sortMode: SongSortMode,
-    onSelectSortMode: (SongSortMode) -> Unit,
-    onSetCoverArtClick: () -> Unit,
-    onAddMusicClick: () -> Unit
-) {
-    val surfaces = SharyThemeTokens.surfaces
-    val shape = RoundedCornerShape(SharyDimens.PanelInnerElementRadius)
-    val focusManager = LocalFocusManager.current
-
-    Column(modifier = Modifier.padding(start = 12.dp, top = 10.dp, end = 70.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(42.dp)
-                .comicShadow(shape).clip(shape)
-                .background(surfaces.songRowFill)
-                .border(SharyComic.ContourThin, surfaces.songRowBorder, shape)
-                .padding(start = 10.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SharySearchIcon(
-                tint = surfaces.textSecondary,
-                modifier = Modifier.size(15.dp)
-            )
-            Spacer(modifier = Modifier.width(7.dp))
-            Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                if (query.isEmpty()) {
-                    Text(
-                        text = "Поиск музыки в комнате",
-                        color = surfaces.textSecondary.copy(alpha = 0.8f),
-                        fontSize = 12.sp,
-                        maxLines = 1
-                    )
-                }
-                BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    singleLine = true,
-                    textStyle = TextStyle(
-                        fontFamily = SharyFontFamily,
-                        color = surfaces.textPrimary,
-                        fontSize = 12.sp
-                    ),
-                    cursorBrush = SolidColor(surfaces.textPrimary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            // Значок «PNG»: добавить изображение-обложку к выбранной песне
-            val coverDesc = "Добавить обложку песни (PNG)"
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .semantics {
-                        contentDescription = coverDesc
-                        role = Role.Button
-                    }
-                    .clip(CircleShape)
-                    .clickable { onSetCoverArtClick() },
-                contentAlignment = Alignment.Center
-            ) {
-                SharyPicturePlusIcon(
-                    tint = surfaces.textPrimary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            // Значок «добавления музыки»: быстрый выбор песен на устройстве
-            val addMusicDesc = "Добавить музыку"
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .semantics {
-                        contentDescription = addMusicDesc
-                        role = Role.Button
-                    }
-                    .clip(CircleShape)
-                    .clickable { onAddMusicClick() },
-                contentAlignment = Alignment.Center
-            ) {
-                SharyMusicAddIcon(
-                    tint = surfaces.textPrimary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
-
-        // Кнопка сортировки значком (как в поиске на главном экране): каждое нажатие меняет
-        // режим между «по дате добавления» и «по алфавиту», текст уезжает справа налево.
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(32.dp)
-                .comicShadow(RoundedCornerShape(12.dp))
-                .clip(RoundedCornerShape(12.dp))
-                .background(surfaces.songRowFill)
-                .border(SharyComic.ContourThin, surfaces.songRowBorder, RoundedCornerShape(12.dp))
-                .padding(end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .clickable { onSelectSortMode(sortMode.nextSafe()) },
-                contentAlignment = Alignment.Center
-            ) {
-                SharySortModeIcon(
-                    mode = sortMode,
-                    tint = surfaces.textPrimary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(4.dp))
-            // Смена режима анимируется движением справа налево
-            Box(modifier = Modifier.weight(1f)) {
-                AnimatedContent(
-                    targetState = sortMode,
-                    transitionSpec = {
-                        slideInHorizontally(initialOffsetX = { it }) + fadeIn(tween(140)) togetherWith
-                            slideOutHorizontally(targetOffsetX = { -it }) + fadeOut(tween(110))
-                    },
-                    label = "roomSortLabelSlide"
-                ) { mode ->
-                    RightToLeftFadingSongTitle(
-                        title = stringResource(mode.labelResId),
-                        textColor = surfaces.textPrimary.copy(alpha = 0.92f),
-                        modifier = Modifier.fillMaxWidth().height(16.dp),
-                        fontSize = 10.sp
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(5.dp))
-            Text("←", color = surfaces.textSecondary, fontSize = 13.sp, maxLines = 1)
-        }
-    }
-}
-
 // Карточка песни в горизонтальном слайдере режима поиска
 @Composable
 private fun RoomSearchPlateCard(
+    plateSize: androidx.compose.ui.unit.Dp,
     item: RoomBrowsePlate,
     metadata: SongExtraMetadata?,
     isSelected: Boolean,
@@ -1999,7 +1792,7 @@ private fun RoomSearchPlateCard(
     val badge = when {
         item.roomTrack == null -> MiniPlateBadge.UPLOAD_PENDING
         item.localSong == null -> MiniPlateBadge.RECEIVING
-        else -> MiniPlateBadge.IN_ROOM
+        else -> MiniPlateBadge.NONE
     }
     MiniSongPlateCard(
         title = item.title,
@@ -2007,7 +1800,7 @@ private fun RoomSearchPlateCard(
         isCentered = isSelected,
         isPlayingPlate = false,
         onClick = onPlay,
-        modifier = Modifier.size(SharyDimens.PlayerMiniPlateSize),
+        modifier = Modifier.size(plateSize),
         badge = badge,
         showStatusOverlay = true
     )
@@ -2028,7 +1821,7 @@ private fun RoomLibraryStateButton(
         isPressed = isPressed,
         pressedScale = 1.12f
     )
-    val desc = if (isAlreadySaved) "Убрать песню из своего списка" else stringResource(R.string.action_download_room_song)
+    val desc = if (isAlreadySaved) Strings.text(R.string.ui_remove_song_from_my_library) else Strings.text(R.string.action_download_room_song)
 
     Box(
         modifier = Modifier
@@ -2065,7 +1858,7 @@ private fun RoomLibraryStateButton(
 }
 
 @Composable
-private fun RoomChatCornerTriangleButton(
+private fun RoomChatCornerButton(
     unreadCount: Int,
     showAlert: Boolean,
     onClick: () -> Unit,
@@ -2079,28 +1872,20 @@ private fun RoomChatCornerTriangleButton(
         isPressed = isPressed,
         pressedScale = 1.14f
     )
-    val bgColorState = animateColorAsState(
-        targetValue = if (isPressed) {
-            surfaces.playerAccent.copy(alpha = 0.80f)
-        } else {
-            surfaces.playerAccent
-        },
-        animationSpec = tween(110),
-        label = "roomChatCornerBg"
-    )
-    val chatDesc = stringResource(R.string.action_open_room_chat)
+    val corner = RoundedCornerShape(topStart = 9.dp, topEnd = 20.dp, bottomEnd = 9.dp, bottomStart = 42.dp)
+    val chatDesc = Strings.text(R.string.action_open_room_chat)
 
     Box(
         modifier = modifier
-            .size(SharyDimens.PlayerCornerTriangleSize)
+            .padding(2.dp).size(48.dp)
             .semantics {
                 contentDescription = chatDesc
                 role = Role.Button
             }
-            .clip(TopRightCornerTriangleShape)
-            .drawBehind {
-                drawRect(color = bgColorState.value)
-            }
+            .comicShadow(corner, 2.dp)
+            .clip(corner)
+            .background(surfaces.songRowFill.copy(alpha = 0.88f))
+            .inkBorder(SharyComic.ContourThin, surfaces.songRowBorder, corner)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -2120,7 +1905,7 @@ private fun RoomChatCornerTriangleButton(
             contentAlignment = Alignment.Center
         ) {
             SharyChatBubbleIcon(
-                tint = surfaces.onAccent,
+                tint = surfaces.textPrimary,
                 modifier = Modifier.size(20.dp)
             )
 
@@ -2130,7 +1915,7 @@ private fun RoomChatCornerTriangleButton(
                         .align(Alignment.TopEnd)
                         .size(7.dp)
                         .clip(CircleShape)
-                        .background(surfaces.onAccent)
+                        .background(surfaces.textPrimary)
                 )
             }
 
@@ -2139,7 +1924,6 @@ private fun RoomChatCornerTriangleButton(
                 // Лёгкая пульсация: используется ОБЩИЕ часы пульсации значков (а не свой цикл кадров),
                 // значение читается только в фазе отрисовки — без рекомпозиций и лишнего нагрева
                 val pulse = MiniPlatePulseClock.state
-                MiniPlatePulseClock.keepRunning()
 
                 Box(
                     modifier = Modifier
@@ -2156,7 +1940,7 @@ private fun RoomChatCornerTriangleButton(
                     contentAlignment = Alignment.Center
                 ) {
                     SharyAlertDotIcon(
-                        tint = surfaces.onAccent,
+                        tint = surfaces.textPrimary,
                         modifier = Modifier.size(13.dp)
                     )
                 }
@@ -2171,14 +1955,15 @@ private fun RoomChatCornerTriangleButton(
 // - статичный серый логотип SHARY, если у песни нет обложки;
 // - чёрный круг-отверстие с тонкой серой окантовкой строго в центре пластинки!
 @Composable
-private fun RoomHalfVinylWithArcScrubber(
+internal fun RoomHalfVinylWithArcScrubber(
     songKey: String,
     coverBitmap: ImageBitmap?,
     isSpinning: Boolean,
     canControlSeek: Boolean,
     totalDurationMs: Long,
     currentProgressFraction: Float,
-    rotationDeg: androidx.compose.runtime.MutableFloatState,
+    motion: VinylMotion,
+    searchProgress: Float,
     vinylCx: Float,
     vinylCy: Float,
     discRadiusPx: Float,
@@ -2192,8 +1977,9 @@ private fun RoomHalfVinylWithArcScrubber(
     val arcHitSlopPx = with(density) { 24.dp.toPx() }
     val minDeadZonePx = with(density) { 10.dp.toPx() }
 
-    val arcStartDeg = -66f
-    val arcSweepTotalDeg = 132f
+    val rotationDeg = motion.degrees
+    val arcStartDeg = -66f - 98f * searchProgress
+    val arcSweepTotalDeg = 132f + 16f * searchProgress
 
     var isUserScrubbing by remember { mutableStateOf(false) }
 
@@ -2202,15 +1988,6 @@ private fun RoomHalfVinylWithArcScrubber(
     val latestProgress by rememberUpdatedState(currentProgressFraction)
     val latestOnPreview by rememberUpdatedState(onScratchPreviewMs)
     val latestOnCommit by rememberUpdatedState(onCommitSeekMs)
-
-    // При открытии трека в паузе ориентируем сектор острых волн к текущему положению ползунка на дуге
-    LaunchedEffect(songKey) {
-        if (!isSpinning) {
-            val targetAngle = arcStartDeg + arcSweepTotalDeg * latestProgress.coerceIn(0f, 1f)
-            rotationDeg.floatValue = (targetAngle + 360f) % 360f
-        }
-    }
-
 
     // Пока экран не виден (приложение свёрнуто или погас), вращение не считается:
     // это убирает постоянную нагрузку на CPU/GPU в фоне и лишний нагрев устройства.
@@ -2261,7 +2038,7 @@ private fun RoomHalfVinylWithArcScrubber(
         }
     }
 
-    val rimBrush = remember {
+    val rimBrush = remember(surfaces) {
         Brush.sweepGradient(
             0.0f to surfaces.textPrimary.copy(alpha = 0.06f),
             0.18f to surfaces.textPrimary.copy(alpha = 0.24f),
@@ -2283,7 +2060,9 @@ private fun RoomHalfVinylWithArcScrubber(
                 val dy0 = down.position.y - vinylCy
                 val dist0 = hypot(dx0, dy0)
 
-                val isOnArc = abs(dist0 - arcRadiusPx) <= arcHitSlopPx && dx0 > -discRadiusPx * 0.1f
+                val angle = atan2(dy0, dx0) * radToDeg
+                val isOnArc = abs(dist0 - arcRadiusPx) <= arcHitSlopPx &&
+                    angle in (arcStartDeg - 12f)..(arcStartDeg + arcSweepTotalDeg + 12f)
                 val isOnDisc = dist0 < discRadiusPx - arcHitSlopPx * 0.35f
 
                 if (!isOnArc && !isOnDisc) return@awaitEachGesture
@@ -2305,22 +2084,27 @@ private fun RoomHalfVinylWithArcScrubber(
                     0f
                 }
 
+                var lastFraction = tapFrac
+                motion.interrupt()
                 isUserScrubbing = true
                 try {
-                    drag(down.id) { change ->
+                    val completed = drag(down.id) { change ->
                         val dx = change.position.x - vinylCx
                         val dy = change.position.y - vinylCy
                         val dist = hypot(dx, dy)
 
                         if (isOnArc) {
+                            if (!didMove && (change.position - down.position).getDistance() < 3.dp.toPx()) return@drag
                             change.consume()
                             didMove = true
-                            val angleDeg = (atan2(dy, dx) * radToDeg)
+                            val rawAngle = atan2(dy, dx) * radToDeg
+                            val angleDeg = (if (arcStartDeg < -120f && rawAngle > 90f) rawAngle - 360f else rawAngle)
                                 .coerceIn(arcStartDeg, arcStartDeg + arcSweepTotalDeg)
                             val newFrac = ((angleDeg - arcStartDeg) / arcSweepTotalDeg).coerceIn(0f, 1f)
 
                             // Вращаем пластинку и её сектор острых волн синхронно за ползунком дуги
-                            rotationDeg.floatValue = (angleDeg + 360f) % 360f
+                            rotationDeg.floatValue += seekRotation(lastFraction, newFrac)
+                            lastFraction = newFrac
 
                             if (dur > 0L && latestCanSeek) {
                                 scrubbedMs = (newFrac * dur).toLong().coerceIn(0L, dur)
@@ -2359,11 +2143,12 @@ private fun RoomHalfVinylWithArcScrubber(
                         }
                     }
 
+                    if (!completed) return@awaitEachGesture
                     if (!didMove && isOnArc) {
                         // ТАП по дуге без движения: вся пластина = 100%, поэтому диск
                         // мгновенно вращается на тапнутый процент (визуально — всегда,
                         // перемотка — если это разрешено)
-                        rotationDeg.floatValue = (tapFrac * 360f) % 360f
+                        if (dur > 0L && latestCanSeek) motion.tap(latestProgress, tapFrac)
                         if (dur > 0L && latestCanSeek) {
                             scrubbedMs = (tapFrac * dur).toLong().coerceIn(0L, dur)
                             latestOnPreview(scrubbedMs)
@@ -2474,7 +2259,7 @@ private fun RoomHalfVinylWithArcScrubber(
                     y = vinylCy + arcRadiusPx * sin(thumbAngleRad)
                 )
                 drawCircle(
-                    color = surfaces.textPrimary.copy(alpha = 0.22f),
+                    color = surfaces.onAccent,
                     radius = thumbRadiusPx + 3.dp.toPx(),
                     center = thumbCenter
                 )
@@ -2490,8 +2275,7 @@ private fun RoomHalfVinylWithArcScrubber(
         // + чёрный круг-отверстие с тонкой серой окантовкой строго в центре пластинки (как в режиме воспроизведения!)
         val labelRadiusPx = discRadiusPx * 0.33f
         val labelDiameterDp = with(density) { (labelRadiusPx * 2f).toDp() }
-        val holeRadiusPx = discRadiusPx * 0.068f
-        val holeDiameterDp = with(density) { (holeRadiusPx * 2f).toDp() }
+
 
         Box(
             modifier = Modifier
@@ -2506,7 +2290,7 @@ private fun RoomHalfVinylWithArcScrubber(
                     rotationZ = rotationDeg.floatValue
                 }
                 .clip(CircleShape)
-                .border(SharyComic.ContourThin, surfaces.vinylGrooveStroke.copy(alpha = 0.18f), CircleShape),
+                .inkBorder(SharyComic.ContourThin, surfaces.vinylGrooveStroke.copy(alpha = 0.18f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             if (coverBitmap != null) {
@@ -2517,46 +2301,14 @@ private fun RoomHalfVinylWithArcScrubber(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                // Статичный серый логотип SHARY на тёмном фоне яблока (точь-в-точь как в режиме воспроизведения!)
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .drawBehind {
-                            val r = size.minDimension / 2f
-                            drawCircle(color = surfaces.vinylDiscSurface)
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    0.0f to surfaces.playerAccent.copy(alpha = 0.72f),
-                                    0.58f to surfaces.playerCenterGlow.copy(alpha = 0.44f),
-                                    1.0f to Color.Transparent,
-                                    center = center,
-                                    radius = r
-                                ),
-                                radius = r
-                            )
-                        },
+                    Modifier.fillMaxSize().background(Color.White, CircleShape)
+                        .inkBorder(2.dp, Color.Black, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    SharyLogoMark(
-                        primaryColor = surfaces.textPrimary.copy(alpha = 0.46f),
-                        secondaryColor = surfaces.textPrimary.copy(alpha = 0.70f),
-                        modifier = Modifier.fillMaxSize(0.64f)
-                    )
+                    SharyVinylCenterNoteIcon(Color.Black, Color.DarkGray, Modifier.fillMaxSize(0.66f))
                 }
             }
-
-            // Небольшой чёрный круг-отверстие с серой обводкой строго по центру пластинки
-            Box(
-                modifier = Modifier
-                    .size(holeDiameterDp)
-                    .clip(CircleShape)
-                    .background(surfaces.vinylDiscSurface)
-                    .border(
-                        width = SharyComic.ContourThin,
-                        color = surfaces.textPrimary.copy(alpha = 0.24f),
-                        shape = CircleShape
-                    )
-            )
         }
     }
 }

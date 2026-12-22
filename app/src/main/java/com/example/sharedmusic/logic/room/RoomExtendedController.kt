@@ -1,22 +1,19 @@
-package com.example.sharedmusic.design.room
+package com.example.sharedmusic.logic.room
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
-import com.example.sharedmusic.design.navigation.LocalUserProfile
-import com.example.sharedmusic.design.navigation.UserProfileStore
+import com.example.sharedmusic.R
+import com.example.sharedmusic.localization.Strings
 import com.example.sharedmusic.logic.model.RoomDevice
 import com.example.sharedmusic.logic.model.RoomPermissionMode
 import com.example.sharedmusic.logic.model.RoomRole
+import com.example.sharedmusic.logic.profile.LocalUserProfile
+import com.example.sharedmusic.logic.profile.UserProfileStore
 import com.example.sharedmusic.logic.room.RoomController
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
@@ -103,7 +100,7 @@ class RoomExtendedController(
     // Запрет или разрешение писать в чат конкретному участнику
     fun setParticipantChatMuted(target: RoomDevice, muted: Boolean) {
         if (!canManageParticipant(target)) {
-            toastNotice = "Ограничивать участников могут только админы"
+            toastNotice = Strings.text(R.string.ui_only_admins_can_restrict_members)
             return
         }
         val code = roomController.currentRoomCode ?: return
@@ -115,9 +112,9 @@ class RoomExtendedController(
             .setValue(muted)
             .addOnSuccessListener {
                 toastNotice = if (muted) {
-                    "${resolveDisplayName(target)}: запрещено писать в чат"
+                    Strings.text(R.string.ui_can_no_longer_send_messages, resolveDisplayName(target))
                 } else {
-                    "${resolveDisplayName(target)}: снова может писать в чат"
+                    Strings.text(R.string.ui_can_send_messages_again, resolveDisplayName(target))
                 }
             }
     }
@@ -128,7 +125,7 @@ class RoomExtendedController(
     fun setParticipantModerator(target: RoomDevice, isModerator: Boolean) {
         val code = roomController.currentRoomCode ?: return
         if (roomController.myRole != RoomRole.ADMIN) {
-            toastNotice = "Назначать подадминов может только главный админ"
+            toastNotice = Strings.text(R.string.ui_only_the_host_can_assign_moderators)
             return
         }
         if (target.role == RoomRole.ADMIN) return
@@ -142,9 +139,9 @@ class RoomExtendedController(
             .setValue(newRole.name)
             .addOnSuccessListener {
                 toastNotice = if (isModerator) {
-                    "${resolveDisplayName(target)} назначен подадмином"
+                    Strings.text(R.string.ui_is_now_a_moderator, resolveDisplayName(target))
                 } else {
-                    "${resolveDisplayName(target)} больше не подадмин"
+                    Strings.text(R.string.ui_is_no_longer_a_moderator, resolveDisplayName(target))
                 }
             }
     }
@@ -294,7 +291,7 @@ class RoomExtendedController(
         val trimmed = rawText.trim().take(500)
         if (trimmed.isEmpty()) return
         if (isParticipantChatMuted(uid)) {
-            toastNotice = "Вам запрещено писать в чат комнаты"
+            toastNotice = Strings.text(R.string.ui_you_cannot_send_messages_in_this_room)
             return
         }
 
@@ -303,7 +300,7 @@ class RoomExtendedController(
             ?.name
             .orEmpty()
         val displaySender = localProfile.displayName.ifBlank {
-            myDeviceName.ifBlank { "Участник" }
+            myDeviceName.ifBlank { Strings.text(R.string.ui_member) }
         }
 
         val msgRef = roomController.database
@@ -325,7 +322,7 @@ class RoomExtendedController(
     fun kickParticipant(target: RoomDevice) {
         val code = roomController.currentRoomCode ?: return
         if (!canKickParticipant(target)) {
-            toastNotice = "Удалять участников могут только админы"
+            toastNotice = Strings.text(R.string.ui_only_admins_can_remove_members)
             return
         }
 
@@ -333,7 +330,7 @@ class RoomExtendedController(
         roomRef.child("kicked").child(target.id).setValue(ServerValue.TIMESTAMP)
         roomRef.child("devices").child(target.id).removeValue()
         roomRef.child("profiles").child(target.id).removeValue()
-        toastNotice = "${resolveDisplayName(target)} удалён из комнаты"
+        toastNotice = Strings.text(R.string.ui_removed_from_the_room, resolveDisplayName(target))
     }
 
     // Полная передача прав главного админа другому участнику
@@ -352,10 +349,10 @@ class RoomExtendedController(
             .child(code)
             .updateChildren(updates)
             .addOnSuccessListener {
-                toastNotice = "Права главного админа переданы: ${resolveDisplayName(target)}"
+                toastNotice = Strings.text(R.string.ui_host_privileges_transferred_to, resolveDisplayName(target))
             }
             .addOnFailureListener { e ->
-                toastNotice = "Ошибка передачи прав: ${e.message}"
+                toastNotice = Strings.text(R.string.ui_could_not_transfer_privileges, e.message)
             }
     }
 
@@ -368,12 +365,12 @@ class RoomExtendedController(
         val trimmed = newPassword.trim()
         if (trimmed.isEmpty()) {
             infoRef.child("passwordHash").removeValue().addOnSuccessListener {
-                toastNotice = "Пароль комнаты убран"
+                toastNotice = Strings.text(R.string.ui_room_password_removed)
             }
         } else {
             val hash = roomController.hashPassword(trimmed)
             infoRef.child("passwordHash").setValue(hash).addOnSuccessListener {
-                toastNotice = "Пароль комнаты обновлён"
+                toastNotice = Strings.text(R.string.ui_room_password_updated)
             }
         }
     }
@@ -393,18 +390,20 @@ class RoomExtendedController(
             .child("info")
             .updateChildren(updates)
             .addOnSuccessListener {
-                toastNotice = "Права управления сохранены"
+                toastNotice = Strings.text(R.string.ui_playback_permissions_saved)
             }
     }
 
     // Разрешение участникам добавлять собственные песни отдельно от права управлять воспроизведением.
+    val isHost: Boolean get() = roomController.myRole == RoomRole.ADMIN &&
+        myUid != null && roomController.adminUid == myUid
+
     fun updateParticipantsCanUploadSongs(enabled: Boolean) {
         val code = roomController.currentRoomCode ?: return
-        if (roomController.myRole != RoomRole.ADMIN) {
-            toastNotice = "Изменить разрешение может только главный админ"
+        if (!isHost) {
+            toastNotice = Strings.text(R.string.ui_only_the_host_can_change_this_permission)
             return
         }
-        roomController.participantsCanUploadSongs = enabled
         roomController.database
             .child("rooms")
             .child(code)
@@ -413,14 +412,13 @@ class RoomExtendedController(
             .setValue(enabled)
             .addOnSuccessListener {
                 toastNotice = if (enabled) {
-                    "Участникам разрешено добавлять песни"
+                    Strings.text(R.string.ui_members_can_now_add_songs)
                 } else {
-                    "Добавлять песни могут только админы"
+                    Strings.text(R.string.ui_only_admins_can_add_songs)
                 }
             }
             .addOnFailureListener {
-                roomController.participantsCanUploadSongs = !enabled
-                toastNotice = "Не удалось сохранить настройку загрузки песен"
+                toastNotice = Strings.text(R.string.ui_could_not_save_upload_permissions)
             }
     }
 
@@ -428,7 +426,7 @@ class RoomExtendedController(
     fun deleteEntireRoom(onAfterLeave: () -> Unit = {}) {
         val code = roomController.currentRoomCode ?: return
         if (roomController.myRole != RoomRole.ADMIN) {
-            toastNotice = "Удалить комнату может только главный админ"
+            toastNotice = Strings.text(R.string.ui_only_the_host_can_delete_the_room)
             return
         }
 
@@ -438,7 +436,7 @@ class RoomExtendedController(
         roomRef.child("info").child("deleted").setValue(true)
         roomRef.removeValue()
         onAfterLeave()
-        toastNotice = "Комната удалена"
+        toastNotice = Strings.text(R.string.ui_room_deleted)
     }
 
     // Выход из комнаты (если админ выбрал конкретного преемника или оставил автоназначение подадмину/случайному)
@@ -546,7 +544,7 @@ class RoomExtendedController(
                 for (child in snapshot.children) {
                     val id = child.key ?: continue
                     val senderUid = child.child("senderUid").getValue(String::class.java).orEmpty()
-                    val senderName = child.child("senderName").getValue(String::class.java) ?: "Участник"
+                    val senderName = child.child("senderName").getValue(String::class.java) ?: Strings.text(R.string.ui_member)
                     val text = child.child("text").getValue(String::class.java) ?: continue
                     val ts = (child.child("timestamp").value as? Number)?.toLong() ?: 0L
                     loaded.add(
@@ -594,8 +592,8 @@ class RoomExtendedController(
                         kRef.removeValue()
                         detachExtendedListeners()
                         roomController.leaveRoom()
-                        toastNotice = "Вы были удалены из комнаты"
-                        onForcedExit("Вы были удалены из комнаты")
+                        toastNotice = Strings.text(R.string.ui_you_have_been_removed_from_the_room)
+                        onForcedExit(Strings.text(R.string.ui_you_have_been_removed_from_the_room))
                     }
                 }
 
@@ -669,8 +667,8 @@ class RoomExtendedController(
                 } else if (deletedFlag || (seenRoomInfoOnce && !snapshot.exists())) {
                     detachExtendedListeners()
                     roomController.leaveRoom()
-                    toastNotice = "Комната была закрыта администратором"
-                    onForcedExit("Комната была закрыта администратором")
+                    toastNotice = Strings.text(R.string.ui_the_admin_closed_the_room)
+                    onForcedExit(Strings.text(R.string.ui_the_admin_closed_the_room))
                 }
             }
 
@@ -714,41 +712,4 @@ class RoomExtendedController(
         unreadChatCount = 0
         isChatOpen = false
     }
-}
-
-@Composable
-fun rememberRoomExtendedController(
-    roomController: RoomController,
-    localProfile: LocalUserProfile,
-    onForcedExit: (String) -> Unit = {}
-): RoomExtendedController {
-    val ext = remember(roomController) { RoomExtendedController(roomController) }
-    val roomCode = roomController.currentRoomCode
-    val latestOnForcedExit by rememberUpdatedState(onForcedExit)
-
-    LaunchedEffect(roomCode) {
-        if (roomCode != null) {
-            ext.attachToRoom(
-                code = roomCode,
-                localProfile = localProfile,
-                onForcedExit = { msg -> latestOnForcedExit(msg) }
-            )
-        } else {
-            ext.detachExtendedListeners()
-        }
-    }
-
-    LaunchedEffect(roomCode, localProfile.displayName, localProfile.avatarBase64) {
-        if (roomCode != null) {
-            ext.publishOwnProfile(localProfile)
-        }
-    }
-
-    DisposableEffect(ext) {
-        onDispose {
-            ext.detachExtendedListeners()
-        }
-    }
-
-    return ext
 }
