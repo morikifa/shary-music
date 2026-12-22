@@ -67,7 +67,10 @@ class RoomAndSettingsTest {
                 }
             }
         }
-        for (id in listOf(R.string.ui_safe_files_only, R.string.ui_60_hz, R.string.ui_14_khz, R.string.ui_bass_boost)) {
+        // Scroll the settings page vertically before scrolling the nested band row horizontally.
+        compose.onNodeWithText(Strings.text(R.string.ui_safe_files_only)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(Strings.text(R.string.ui_bass_boost)).performScrollTo().assertIsDisplayed()
+        for (id in listOf(R.string.ui_60_hz, R.string.ui_14_khz)) {
             compose.onNodeWithText(Strings.text(id)).performScrollTo().assertIsDisplayed()
         }
     }

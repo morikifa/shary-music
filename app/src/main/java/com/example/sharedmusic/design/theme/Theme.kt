@@ -81,9 +81,13 @@ fun SharyTheme(
     val view = LocalView.current
     val isPreview = LocalInspectionMode.current
     if (isPreview) {
-        androidx.compose.runtime.remember(view) {
+        // Android Studio previews do not run SharyApplication.onCreate().
+        val ready = androidx.compose.runtime.remember(view) { androidx.compose.runtime.mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(view) {
             com.example.sharedmusic.localization.Strings.select(view.context, "ru")
+            ready.value = true
         }
+        if (!ready.value) return
     } else {
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
