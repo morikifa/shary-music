@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.example.sharedmusic.design.components.*
 import com.example.sharedmusic.design.theme.SharyTheme
@@ -55,6 +56,25 @@ class PlayerInteractionTest {
             assertTrue(position.value in 24_900L..25_100L)
             assertEquals(90f, motion.degrees.floatValue, 1f)
         }
+    }
+
+    @Test fun roomDiscAndSeekThumbClearOtherControls() {
+        val density = Density(1f)
+        for (width in listOf(256f, 296f, 344f, 400f, 640f)) {
+            for (height in listOf(305f, 345f, 385f, 520f, 800f)) {
+                for (count in 2..4) {
+                    val v = density.roomVinylGeometry(width, height, count)
+                    val reach = (v.radius + v.arcGap) * kotlin.math.sin(Math.toRadians(v.halfSweep.toDouble())).toFloat()
+                    assertTrue(v.centerY - v.radius > 0f)
+                    assertTrue(v.centerY - reach > 12.5f)
+                    assertTrue(v.centerY + reach + 12.5f < height - 54f)
+                    assertTrue(v.centerX + v.radius + v.arcGap + 12.5f < width - 103f)
+                    val x = (width - 16f - count * 42f - (count - 1) * 18f - v.centerX).coerceAtLeast(0f)
+                    assertTrue(kotlin.math.hypot(x, height - 54f - v.centerY) > v.radius)
+                }
+            }
+        }
+        assertTrue(density.roomVinylGeometry(344f, 385f, 3).radius > 385f * .43f - 9f)
     }
 
     @Test fun tapTopOfArc() {
@@ -115,7 +135,7 @@ class PlayerInteractionTest {
             upload.assertDoesNotExist()
             compose.onNodeWithContentDescription(Strings.text(R.string.action_search)).performClick()
             compose.onNode(hasSetTextAction()).performTextReplacement("ТРЕ")
-            compose.onNodeWithText("Трек").assertIsDisplayed()
+            compose.onNodeWithTag("roomTrackTitle").assertTextEquals("Трек").assertIsDisplayed()
             compose.onNode(hasSetTextAction()).performTextReplacement("[]?")
             compose.onNodeWithText(Strings.text(R.string.ui_no_results)).assertIsDisplayed()
             compose.onNode(hasSetTextAction()).performTextClearance()
